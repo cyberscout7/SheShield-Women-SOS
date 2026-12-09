@@ -329,6 +329,8 @@ Do one real test with a friend before you rely on it. See [Testing safely](#test
 ## 💡 Ideas for extension
 Firebase backend with a web dashboard for live tracking · nearby police stations (Maps SDK / Places) · Wear OS SOS tile · voice keyword trigger · multi-language UI (Hindi, Telugu, Odia).
 
+Copyright (c) 2026 Abinash Nanda, Susanta Mallick, Pratik Priyadarshi. All rights reserved."
+
 ---
 
 ## 👥 Developed by
