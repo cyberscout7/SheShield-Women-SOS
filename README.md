@@ -252,7 +252,7 @@ After that, `SafetyService` records audio and sends live-location SMS updates un
 
 <a id="deployment-guide-step-by-step"></a>
 
-## 🚀 Deployment guide (step by step)
+## Deployment guide (step by step)
 
 Pick **one** of the two build routes in step 2. Route A needs a computer with Android Studio, route B needs only a browser.
 
