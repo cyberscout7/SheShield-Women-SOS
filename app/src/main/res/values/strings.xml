@@ -7,4 +7,7 @@
     <string name="shortcut_sos_long">Send SOS to my contacts</string>
     <string name="shortcut_fake_short">Fake call</string>
     <string name="shortcut_fake_long">Get a fake incoming call</string>
+    <string name="volume_service_label">SheShield SOS – volume button trigger</string>
+    <string name="volume_service_summary">Press Volume-Down 4 times to send SOS, even when the app is closed or the screen is off.</string>
+    <string name="volume_service_description">SheShield uses this only to detect 4 quick Volume-Down presses (to send an emergency SOS when the app is closed) and, during an active SOS, to notice the power-off menu so your contacts can be warned. It does not read screen content, typed text or passwords.</string>
 </resources>

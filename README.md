@@ -31,13 +31,18 @@ It is built as a **Wipro fresher / CoE "Android with Kotlin" capstone**. Every s
 
 ### Full feature list
 1. **SOS button** with a short cancellable countdown (3 s by default, 0–10 s configurable). The first SMS goes out within seconds: a GPS fix from the last 2 minutes is used instantly, otherwise the app waits at most 5 s. The SOS screen shows a live checklist (SMS sent, location shared, calling, recording, evidence, siren). to prevent accidental alerts. Pulsing custom Compose button.
-2. **6 ways to trigger SOS:** button · **shake** · **power button ×3** · **volume-down ×4** (app open) · **home-screen widget** · **launcher shortcut** (long-press the icon).
+2. **6 ways to trigger SOS:** button · **shake** · **power button ×3** · **volume-down ×4, even with the app closed or the screen off** (needs the SheShield accessibility service, which you turn on once) · **home-screen widget** · **launcher shortcut** (long-press the icon).
 3. **SMS to every saved contact** with a Google Maps link, accuracy, time and battery %. Messages are ASCII-only, so the link fits in the first 160-character segment.
-4. **Auto-call your primary emergency contact** (or 112, selectable). On **dual-SIM** phones the call and SMS always use a fixed SIM (Auto / SIM 1 / SIM 2 in Settings), so the "Which SIM?" dialog never slows the call down. This needs `READ_PHONE_STATE`. The call is placed through `TelecomManager.placeCall`, which also works from a background service.
+4. **Auto-call ALL emergency contacts one after another.** If a call isn't answered or is rejected, the next contact is called. A call longer than 45 s counts as answered and stops the chain. Settings also offer "primary only" or "112". On **dual-SIM** phones the call and SMS always use a fixed SIM (Auto / SIM 1 / SIM 2 in Settings), so the "Which SIM?" dialog never slows the call down. This needs `READ_PHONE_STATE`. The call is placed through `TelecomManager.placeCall`, which also works from a background service.
 5. **Photo + video evidence:** during an SOS, CameraX silently takes a photo with the back camera and one with the front camera, then records a short video (15 s by default, no sound because the mic is already recording audio). Files are stored in SOS History. They're **uploaded automatically** (multipart Retrofit + WorkManager) to the alert server once the phone is online, and a notification lets you **send them to contacts in one tap** via WhatsApp, MMS or email.
    > Why not inside the SMS? Plain SMS only carries text. Sending MMS silently needs the app to be the default SMS app, and WhatsApp has no API to send without a tap. So the SMS carries the live-location link, while photos and video go to the server automatically and to contacts through the one-tap share.
 5b. **Audio evidence:** an AAC clip (10–120 s) is saved privately and can be played back from History.
 6. **Live location tracking:** a foreground service streams GPS and sends an **SMS update every N minutes** to ALL emergency contacts: a new SMS whenever she moves 100 m+ (max once a minute) plus a heartbeat every N minutes, until "I'm safe". "I'm safe" sends an all-clear SMS.
+6b. **If the attacker switches the phone off:** no app can run on a phone that is off. SheShield does what is technically possible:
+   - When the power menu opens during an SOS, contacts get "someone may be switching off the phone" with the last location (via the accessibility service).
+   - When shutdown starts (`ACTION_SHUTDOWN`), an SMS goes to all contacts within the ~1 s Android allows.
+   - Right after a restart, **even before the PIN is entered** (Direct Boot, `LOCKED_BOOT_COMPLETED`), contacts get "phone was switched off and restarted" with the last location.
+   - After unlock, live tracking **resumes automatically**. Resuming in the background needs location "Allow all the time", which you can grant in Settings.
 7. **Offline-first:** SMS and GPS need no internet. The server alert is queued in **WorkManager** and sent when the network returns.
 8. **Emergency contacts** (Room). Add them manually or pick from a **searchable in-app phone book**. Duplicates are merged: the same person synced from Google, the SIM and WhatsApp appears once. The same number can't be saved twice. Indian number validation and normalisation, a primary contact (★), and a limit of 10.
 9. **Helplines:** 112, 100, **1091**, **181**, NCW 7827170170, 108, 101, 1930 (cyber crime), 1098, 14567. One tap opens the dialer.
@@ -82,7 +87,7 @@ Devices **without Google Play services** (Huawei, AOSP) fall back from the Fused
 | 7 | **Retrofit + JSON** | `data/remote/Apis.kt` (`@POST @Url` + `@Body`, `@GET @Query`), `data/remote/dto/Dtos.kt` (`@SerializedName`), interceptors |
 | 8 | **Jetpack Compose**: state, layouts, components, Navigation, ViewModel, StateFlow | `ui/navigation/AppNavHost.kt` (NavHost, bottom bar, nested routes), `ui/components/SosButton.kt` (custom composable, Canvas, infinite animation), `collectAsStateWithLifecycle`, `rememberSaveable`, `LaunchedEffect`, `DisposableEffect` |
 | 9 | Manifest configuration | `AndroidManifest.xml`: permissions, `uses-feature required=false`, FGS types + `specialUse` property, `<queries>`, widget, shortcuts, `showWhenLocked`, WorkManager initializer removal |
-| 10 | **JUnit** | `app/src/test/…`: **50 tests** covering phone validation, SMS text, power/volume/shake gesture detection, the per-API permission matrix, `Outcome`, and the contacts repository + ViewModel using a fake DAO and `Dispatchers.setMain` |
+| 10 | **JUnit** | `app/src/test/…`: **53 tests** covering phone validation, SMS text, power/volume/shake gesture detection, the per-API permission matrix, `Outcome`, and the contacts repository + ViewModel using a fake DAO and `Dispatchers.setMain` |
 | 11 | **LeakCanary** / Profiler | `debugImplementation(libs.leakcanary)`. Install the debug APK and LeakCanary watches automatically. When it finds a leak it shows a notification; tap it to see the leak trace. Its separate "Leaks" launcher icon is turned off in `app/src/debug/res/values/leakcanary.xml`, because that icon is part of the SheShield app and uninstalling it removes SheShield too. Leak-safe choices: `AppContainer` holds only the application context, the `MediaPlayer` is released in `DisposableEffect`, and receivers and sensors are unregistered in `onDestroy` |
 
 ---
@@ -129,7 +134,7 @@ After that, `SafetyService` records audio and sends live-location SMS updates un
 
 ### Command line
 ```bash
-./gradlew testDebugUnitTest     # run the 50 JUnit tests
+./gradlew testDebugUnitTest     # run the 53 JUnit tests
 ./gradlew assembleRelease       # → app/build/outputs/apk/release/app-release.apk (R8-optimised, smoothest)
 ./gradlew assembleDebug         # → debug APK with LeakCanary (slower, for development)
 adb install -r app/build/outputs/apk/debug/app-debug.apk

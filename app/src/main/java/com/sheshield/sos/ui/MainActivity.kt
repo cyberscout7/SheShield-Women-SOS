@@ -15,6 +15,8 @@ import com.sheshield.sos.core.PermissionPolicy
 import com.sheshield.sos.core.PressPatternDetector
 import com.sheshield.sos.core.TriggerSource
 import com.sheshield.sos.core.hasPermission
+import com.sheshield.sos.service.SafetyService
+import com.sheshield.sos.service.VolumeKeyService
 import com.sheshield.sos.ui.home.SosViewModel
 import com.sheshield.sos.ui.navigation.AppNavHost
 import com.sheshield.sos.ui.navigation.Screen
@@ -31,6 +33,8 @@ class MainActivity : ComponentActivity() {
 
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         refreshPermissions()
+        // Re-enter the foreground so newly granted camera / mic / location types take effect.
+        if (SafetyService.running) SafetyService.send(this, SafetyService.ACTION_START_GUARDIAN)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,7 +95,8 @@ class MainActivity : ComponentActivity() {
 
     /** Volume-down x4 within 3 s while the app is open -> SOS countdown. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && sosViewModel.settings.value.volumeKeyEnabled) {
+        // When the accessibility service is on it already handles the keys (even in-app).
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && sosViewModel.settings.value.volumeKeyEnabled && !VolumeKeyService.running) {
             if (volumePattern.onPress(System.currentTimeMillis())) {
                 sosViewModel.startCountdown(TriggerSource.VOLUME_KEY)
                 return true

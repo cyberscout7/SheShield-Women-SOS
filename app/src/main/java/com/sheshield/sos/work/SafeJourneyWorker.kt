@@ -35,7 +35,11 @@ class SafeJourneyWorker(appContext: Context, params: WorkerParameters) : Corouti
             return Result.success()
         }
 
-        container.sosEngine.trigger(TriggerSource.SAFE_JOURNEY, placeCall = false)
+        // Full SOS (siren, calls, live tracking) if the service may start; otherwise SMS + call directly.
+        val started = com.sheshield.sos.service.SafetyService.send(
+            applicationContext, com.sheshield.sos.service.SafetyService.ACTION_TRIGGER_SOS, TriggerSource.SAFE_JOURNEY,
+        )
+        if (!started) container.sosEngine.trigger(TriggerSource.SAFE_JOURNEY, placeCall = true)
         container.settings.setJourney(journey.copy(active = false))
         NotificationHelper.info(applicationContext, "SOS sent", "You missed your safe-journey check-in. Contacts were alerted.")
         return Result.success()

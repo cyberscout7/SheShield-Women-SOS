@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sheshield.sos.BuildConfig
 import com.sheshield.sos.core.CallTarget
+import com.sheshield.sos.core.hasLocationPermission
+import com.sheshield.sos.core.hasPermission
+import androidx.compose.runtime.remember
 import com.sheshield.sos.service.SafetyService
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -62,7 +65,15 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 FilterChip(
                     selected = s.callTarget == target,
                     onClick = { viewModel.update { it.copy(callTarget = target) } },
-                    label = { Text(if (target == CallTarget.PRIMARY_CONTACT) "Primary contact" else "Emergency number") },
+                    label = {
+                        Text(
+                            when (target) {
+                                CallTarget.ALL_CONTACTS -> "All, one by one"
+                                CallTarget.PRIMARY_CONTACT -> "Primary only"
+                                CallTarget.EMERGENCY_NUMBER -> "112"
+                            }
+                        )
+                    },
                 )
             }
         }
@@ -89,6 +100,15 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         Slider(value = s.shakeSensitivity, onValueChange = { v -> viewModel.update { it.copy(shakeSensitivity = v) } }, valueRange = 1.8f..4.0f)
         SwitchRow("Press power button ${SafetyService.POWER_PRESSES} times", s.powerButtonEnabled) { v -> viewModel.update { it.copy(powerButtonEnabled = v) } }
         SwitchRow("Press volume-down 4 times (app open)", s.volumeKeyEnabled) { v -> viewModel.update { it.copy(volumeKeyEnabled = v) } }
+
+        Section("If the phone is switched off")
+        Text(
+            "Nothing can run while a phone is OFF. SheShield texts all contacts the moment it starts switching off, " +
+                "and again right after it restarts (even before unlock). To also RESUME live tracking automatically " +
+                "after a restart, allow location \"All the time\".",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        BackgroundLocationButton()
 
         Section("Alert server (optional)")
         SettingField(s.serverUrl, "POST endpoint (blank = off)", keyboardType = KeyboardType.Uri) { v ->
@@ -122,6 +142,25 @@ private fun SettingField(
         modifier = Modifier.fillMaxWidth(),
     )
 }
+
+@Composable
+private fun BackgroundLocationButton() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var granted by remember { mutableStateOf(context.hasPermission(BG_LOCATION)) }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted = it }
+    if (android.os.Build.VERSION.SDK_INT < 29 || granted) {
+        Text("Tracking resumes automatically after a restart.", style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    androidx.compose.material3.OutlinedButton(onClick = {
+        // Android 11+ shows the system settings page ("Allow all the time").
+        if (context.hasLocationPermission()) launcher.launch(BG_LOCATION)
+    }) { Text("Allow location all the time") }
+}
+
+private const val BG_LOCATION = "android.permission.ACCESS_BACKGROUND_LOCATION"
 
 @Composable
 private fun Section(title: String) {

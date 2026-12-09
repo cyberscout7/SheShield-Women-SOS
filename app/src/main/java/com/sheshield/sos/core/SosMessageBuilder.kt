@@ -42,6 +42,20 @@ object SosMessageBuilder {
         batteryPercent?.let { append(" | Battery: $it%") }
     }
 
+    /** Sent when the phone is being switched off / restarted during an SOS. */
+    fun powerOffMessage(userName: String, location: GeoPoint?, restarted: Boolean): String = buildString {
+        val name = userName.ifBlank { "Your contact" }
+        append(
+            if (restarted) "SOS ALERT: $name's phone was SWITCHED OFF and restarted during an emergency. "
+            else "SOS ALERT: $name's phone is being SWITCHED OFF during an emergency! "
+        )
+        append("Last location: ").append(location?.toMapsLink() ?: "unknown").append(" Call 112 now.")
+    }
+
+    fun powerMenuMessage(userName: String, location: GeoPoint?): String =
+        "SOS ALERT: someone opened the power menu on ${userName.ifBlank { "your contact" }}'s phone (may switch it off). " +
+            "Last location: ${location?.toMapsLink() ?: "unknown"}"
+
     fun safeMessage(userName: String): String =
         "${userName.ifBlank { "Your contact" }} is SAFE now. The SOS alert has been cancelled. Thank you."
 }

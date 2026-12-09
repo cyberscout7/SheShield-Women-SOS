@@ -85,18 +85,23 @@ class SosEngine(
     }
 
     /** Periodic live-location SMS while SOS is active. */
-    suspend fun sendLocationUpdate(point: GeoPoint): SmsSender.Report {
+    /** Live-location SMS to ALL contacts. [numbers] = cached list (falls back to the DB). */
+    suspend fun sendLocationUpdate(point: GeoPoint, numbers: List<String> = emptyList()): SmsSender.Report {
         val s = settings.current()
         settings.saveLastLocation(point)
         val msg = SosMessageBuilder.build(s.userName, "", point, context.batteryPercent(), isUpdate = true)
             .replace(SosMessageBuilder.DEFAULT_TEMPLATE, "Still in danger, tracking live.")
-        return sms.sendToAll(contacts.all().map { it.phone }, msg)
+        return sms.sendToAll(numbers.ifEmpty { contacts.all().map { it.phone } }, msg)
     }
 
-    suspend fun cancel(notifyContacts: Boolean) {
+    suspend fun cancel(notifyContacts: Boolean, numbers: List<String> = emptyList()) {
         val s = settings.current()
         history.closeAll()
-        if (notifyContacts) sms.sendToAll(contacts.all().map { it.phone }, SosMessageBuilder.safeMessage(s.userName))
+        if (notifyContacts) sms.sendToAll(numbers.ifEmpty { contacts.all().map { it.phone } }, SosMessageBuilder.safeMessage(s.userName))
+    }
+
+    suspend fun markCalled(eventId: Long) {
+        history.get(eventId)?.takeIf { !it.called }?.let { history.update(it.copy(called = true)) }
     }
 
     suspend fun attachAudio(eventId: Long, path: String) {

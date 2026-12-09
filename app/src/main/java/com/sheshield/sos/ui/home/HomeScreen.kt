@@ -60,6 +60,7 @@ import com.sheshield.sos.core.BackgroundHelper
 import com.sheshield.sos.core.CallTarget
 import com.sheshield.sos.core.PermissionPolicy
 import com.sheshield.sos.service.SafetyService
+import com.sheshield.sos.service.VolumeKeyService
 import com.sheshield.sos.core.SosState
 import com.sheshield.sos.core.TriggerSource
 import com.sheshield.sos.core.toMapsLink
@@ -152,6 +153,7 @@ fun HomeScreen(
             }
         }
 
+        if (settings.volumeKeyEnabled) VolumeKeySetupCard()
         if (settings.guardianEnabled) {
             BackgroundReliabilityCard()
         }
@@ -212,6 +214,44 @@ fun HomeScreen(
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/** Volume-down x4 with the app closed needs the accessibility service switched on once. */
+@Composable
+private fun VolumeKeySetupCard() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(VolumeKeyService.isEnabled(context)) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) enabled = VolumeKeyService.isEnabled(context)
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+    if (enabled) return
+    var showSteps by rememberSaveable { mutableStateOf(false) }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Volume-down x4 when the app is closed", fontWeight = FontWeight.Bold)
+            Text("Turn on \"SheShield SOS\" in Accessibility once. It only listens for the volume key.", style = MaterialTheme.typography.bodySmall)
+            Row {
+                TextButton(onClick = {
+                    showSteps = true
+                    runCatching {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }) { Text("Turn on") }
+            }
+            if (showSteps) {
+                Text(
+                    "Accessibility > Downloaded / Installed apps > SheShield SOS > ON. If it is greyed out (Android 13+): " +
+                        "Settings > Apps > SheShield SOS > ⋮ menu > \"Allow restricted settings\", then try again.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
     }
 }
 

@@ -13,10 +13,15 @@ import android.os.Vibrator
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.sheshield.sos.appContainer
+import com.sheshield.sos.core.CallTargetResolver
+import com.sheshield.sos.core.DirectBootStore
 import com.sheshield.sos.core.GeoPoint
+import com.sheshield.sos.core.SosMessageBuilder
 import com.sheshield.sos.core.LiveUpdatePolicy
 import com.sheshield.sos.core.PermissionPolicy
 import com.sheshield.sos.core.PressPatternDetector
@@ -27,7 +32,9 @@ import com.sheshield.sos.core.hasPermission
 import com.sheshield.sos.core.toMapsLink
 import com.sheshield.sos.data.settings.UserSettings
 import com.sheshield.sos.work.EvidenceUploadWorker
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -57,11 +64,18 @@ class SafetyService : LifecycleService() {
     private var guardianMode = false
     private val siren by lazy { container.siren }
     private var guardianWakeLock: PowerManager.WakeLock? = null
+    private var callJob: Job? = null
+    private var audioJob: Job? = null
+    @Volatile private var contactNumbers: List<String> = emptyList()
+    @Volatile private var lastPoint: GeoPoint? = null
+    private var currentEventId: Long? = null
+    private var inForeground = false
 
     /** SYLLABUS: CoroutineExceptionHandler - a failing step must never crash the SOS service. */
     private val errorHandler = CoroutineExceptionHandler { _, e ->
-        Log.e(TAG, "SOS coroutine failed", e)
-        SosStateHolder.set(SosState.Error(e.message ?: "Unknown error"))
+        Log.e(TAG, "SOS step failed", e)
+        // One failing step (camera, network...) must not end an active SOS.
+        if (!isSosActive()) SosStateHolder.set(SosState.Error(e.message ?: "Unknown error"))
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -74,12 +88,18 @@ class SafetyService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        // Must call startForeground() within ~5-10 s of startForegroundService().
-        // Never replace the red SOS notification with the guardian one mid-emergency.
-        goForeground(
-            if (isSosActive()) NotificationHelper.sosActive(this, "SOS in progress - sharing live location")
-            else NotificationHelper.guardian(this, settings.shakeEnabled, settings.powerButtonEnabled)
-        )
+        // First start came via startForegroundService(): enter the foreground now (5 s limit).
+        // Later commands arrive via plain startService() (see send()), so no re-entry is needed,
+        // except while the app is visible, where newly granted types (camera/mic) are added.
+        val notification = if (isSosActive()) NotificationHelper.sosActive(this, "SOS in progress - sharing live location")
+        else NotificationHelper.guardian(this, settings.shakeEnabled, settings.powerButtonEnabled)
+        if (!inForeground || appVisible) {
+            goForeground(notification)
+            inForeground = true
+            running = true
+        } else {
+            updateNotification(notification)
+        }
 
         lifecycleScope.launch(errorHandler) {
             settings = container.settings.current()
@@ -95,6 +115,11 @@ class SafetyService : LifecycleService() {
                     triggerSos(source)
                 }
                 ACTION_CANCEL_SOS -> cancelSos()
+                ACTION_RESUME_SOS -> {
+                    if (settings.guardianEnabled) startGuardian()
+                    resumeSos()
+                }
+                ACTION_POWER_MENU -> onPowerMenu()
                 ACTION_STOP_SIREN -> {
                     siren.stop()
                     SosStateHolder.update { s -> if (s is SosState.Active) s.copy(sirenOn = false) else s }
@@ -153,52 +178,150 @@ class SafetyService : LifecycleService() {
 
     private fun triggerSos(source: TriggerSource) {
         if (isSosActive()) return
-        vibrate()
         acquireWakeLock()
-        if (settings.sirenEnabled) siren.start(settings.sirenSeconds)
+        // Immediate, local feedback first: siren + continuous vibration (or one burst if siren is off).
+        if (settings.sirenEnabled) siren.start(settings.sirenSeconds) else vibrate()
         val startedAt = System.currentTimeMillis()
         SosStateHolder.set(SosState.Active(source, startedAt, 0, 0, null, recording = false, sirenOn = siren.isPlaying))
-        updateNotification(NotificationHelper.sosActive(this, "Getting your location and alerting contacts..."))
+        updateNotification(NotificationHelper.sosActive(this, "Alerting your contacts..."))
+        // App on screen: refresh FGS types so camera/mic granted since Guardian started are usable.
+        // (From the background we keep the types we already have - re-calling could only lose some.)
+        if (appVisible) goForeground(NotificationHelper.sosActive(this, "Alerting your contacts..."))
+        registerShutdownReceiver()
+
+        val eventId = CompletableDeferred<Long>()
+        // Evidence starts at once, in parallel with SMS/location, BEFORE the call takes the mic.
+        if (settings.recordAudio) startAudioEvidence(eventId)
+        if (settings.captureEvidence) captureEvidence(eventId)
 
         lifecycleScope.launch(errorHandler) {
             settings = container.settings.current()
-            val result = container.sosEngine.trigger(source)
+            val numbers = container.contacts.all().map { it.phone }
+            contactNumbers = numbers
+            DirectBootStore.markActive(this@SafetyService, numbers, settings.userName, source.name)
+
+            // SMS to ALL contacts (offline-capable); calls are handled by the call chain below.
+            val result = container.sosEngine.trigger(source, placeCall = false)
+            eventId.complete(result.eventId)
+            currentEventId = result.eventId
+            result.location?.let { lastPoint = it; DirectBootStore.updateLocation(this@SafetyService, it) }
             val link = result.location?.toMapsLink()
 
-            var recording = false
-            if (settings.recordAudio) {
-                recording = container.audioRecorder.start(settings.audioSeconds) { file ->
-                    file?.let { f -> lifecycleScope.launch { container.sosEngine.attachAudio(result.eventId, f.absolutePath) } }
-                    SosStateHolder.update { s -> if (s is SosState.Active) s.copy(recording = false) else s }
-                } != null
+            SosStateHolder.update { s ->
+                if (s is SosState.Active) s.copy(smsSent = result.smsSent, smsFailed = result.smsFailed, lastLocationLink = link, alertsSent = true) else s
             }
-
-            SosStateHolder.set(
-                SosState.Active(
-                    source, startedAt, result.smsSent, result.smsFailed, link, recording,
-                    calledNumber = result.calledNumber, sirenOn = siren.isPlaying, alertsSent = true,
-                )
-            )
-            if (settings.captureEvidence) captureEvidence(result.eventId)
             val text = buildString {
                 append(if (result.noContacts) "No contacts saved! " else "SMS sent to ${result.smsSent} contact(s). ")
-                result.calledNumber?.let { append("Calling $it. ") }
                 append(link ?: "Location unavailable - turn on GPS.")
             }
             updateNotification(NotificationHelper.sosActive(this@SafetyService, text))
             startLiveTracking(result.location)
+            startCallChain(numbers)
+        }
+    }
+
+    /** Calls every contact in turn (or only primary / 112, per Settings). */
+    private fun startCallChain(numbers: List<String>) {
+        if (!settings.autoCall112) return
+        val targets = CallTargetResolver.resolveAll(settings.callTarget, numbers, settings.emergencyNumber)
+        callJob?.cancel()
+        callJob = lifecycleScope.launch(errorHandler) {
+            container.callChain.run(targets, settings.simChoice) { number ->
+                SosStateHolder.update { s -> if (s is SosState.Active) s.copy(calledNumber = number) else s }
+                currentEventId?.let { id -> lifecycleScope.launch { container.sosEngine.markCalled(id) } }
+            }
+        }
+    }
+
+    /**
+     * Audio evidence. If the microphone is busy (e.g. the SOS call grabbed it) the
+     * start is retried every 5 s for up to a minute.
+     */
+    private fun startAudioEvidence(eventId: CompletableDeferred<Long>) {
+        audioJob?.cancel()
+        audioJob = lifecycleScope.launch(errorHandler) {
+            repeat(12) {
+                val file = container.audioRecorder.start(settings.audioSeconds) { done ->
+                    lifecycleScope.launch {
+                        done?.let { container.sosEngine.attachAudio(eventId.await(), it.absolutePath) }
+                        SosStateHolder.update { s -> if (s is SosState.Active) s.copy(recording = false) else s }
+                    }
+                }
+                if (file != null) {
+                    SosStateHolder.update { s -> if (s is SosState.Active) s.copy(recording = true) else s }
+                    return@launch
+                }
+                delay(5_000)
+            }
         }
     }
 
     /** Photos (back + front) and a short silent video, stored and queued for upload. */
-    private fun captureEvidence(eventId: Long) {
+    private fun captureEvidence(eventId: CompletableDeferred<Long>) {
         lifecycleScope.launch(errorHandler) {
             val files = container.evidenceCamera.capture(this@SafetyService, settings.videoSeconds)
             if (files.isEmpty()) return@launch
-            container.history.setMedia(eventId, files.map { it.absolutePath })
+            val id = eventId.await()
+            container.history.setMedia(id, files.map { it.absolutePath })
             SosStateHolder.update { s -> if (s is SosState.Active) s.copy(evidenceFiles = files.size) else s }
-            EvidenceUploadWorker.enqueue(this@SafetyService, eventId)
+            EvidenceUploadWorker.enqueue(this@SafetyService, id)
             NotificationHelper.evidenceReady(this@SafetyService, files)
+        }
+    }
+
+    /** Phone restarted during an SOS: resume live tracking (contacts were already told by BootReceiver). */
+    private fun resumeSos() {
+        val snap = DirectBootStore.read(this)
+        if (!snap.active) { if (!settings.guardianEnabled) stopEverything(); return }
+        if (isSosActive()) return
+        acquireWakeLock()
+        contactNumbers = snap.numbers
+        lastPoint = snap.lastPoint
+        val source = runCatching { TriggerSource.valueOf(snap.source) }.getOrDefault(TriggerSource.BUTTON)
+        SosStateHolder.set(SosState.Active(source, System.currentTimeMillis(), 0, 0, snap.lastPoint?.toMapsLink(), recording = false, alertsSent = true))
+        updateNotification(NotificationHelper.sosActive(this, "SOS resumed after restart - sharing live location"))
+        registerShutdownReceiver()
+        lifecycleScope.launch(errorHandler) {
+            currentEventId = container.history.latestOpen()?.id
+            startLiveTracking(initial = null) // first update goes out as soon as GPS has a fix
+        }
+    }
+
+    // ---------------------------------------------------------------- power-off protection
+
+    /** ACTION_SHUTDOWN: the phone is switching off. We get ~1-2 s: fire the SMS synchronously. */
+    private val shutdownReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!isSosActive()) return
+            container.sms.sendImmediately(
+                contactNumbers, SosMessageBuilder.powerOffMessage(settings.userName, lastPoint, restarted = false),
+            )
+            DirectBootStore.setBootAlertSent(context, false) // still warn again after the restart
+        }
+    }
+    private var shutdownReceiverRegistered = false
+
+    private fun registerShutdownReceiver() {
+        if (shutdownReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SHUTDOWN)
+            addAction("android.intent.action.QUICKBOOT_POWEROFF") // some OEMs (HTC, older Xiaomi)
+        }
+        ContextCompat.registerReceiver(this, shutdownReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        shutdownReceiverRegistered = true
+    }
+
+    private fun unregisterShutdownReceiver() {
+        if (!shutdownReceiverRegistered) return
+        runCatching { unregisterReceiver(shutdownReceiver) }
+        shutdownReceiverRegistered = false
+    }
+
+    /** Accessibility service saw the power menu open during SOS. */
+    private fun onPowerMenu() {
+        if (!isSosActive()) return
+        lifecycleScope.launch(errorHandler) {
+            container.sms.sendToAll(contactNumbers, SosMessageBuilder.powerMenuMessage(settings.userName, lastPoint))
         }
     }
 
@@ -216,16 +339,18 @@ class SafetyService : LifecycleService() {
             moveMeters = 100.0,
         )
         var lastSent: GeoPoint? = initial
-        var lastSentAt = System.currentTimeMillis()
+        var lastSentAt = if (initial == null) 0L else System.currentTimeMillis()
         trackingJob = lifecycleScope.launch(errorHandler) {
             container.location.updates(intervalMillis = 15_000L).collect { point ->
+                lastPoint = point
+                DirectBootStore.updateLocation(this@SafetyService, point)
                 container.settings.saveLastLocation(point)
                 SosStateHolder.update { s -> if (s is SosState.Active) s.copy(lastLocationLink = point.toMapsLink()) else s }
                 val now = System.currentTimeMillis()
                 if (policy.shouldSend(lastSent, lastSentAt, point, now)) {
                     lastSent = point
                     lastSentAt = now
-                    val report = container.sosEngine.sendLocationUpdate(point)
+                    val report = container.sosEngine.sendLocationUpdate(point, contactNumbers)
                     SosStateHolder.update { s -> if (s is SosState.Active) s.copy(smsSent = s.smsSent + report.sent) else s }
                     updateNotification(
                         NotificationHelper.sosActive(this@SafetyService, "Live location shared ${report.sent}x: ${point.toMapsLink()}")
@@ -237,17 +362,23 @@ class SafetyService : LifecycleService() {
 
     private suspend fun cancelSos() {
         val wasActive = isSosActive()
-        trackingJob?.cancel()
-        trackingJob = null
-        container.audioRecorder.stop()
+        trackingJob?.cancel(); trackingJob = null
+        callJob?.cancel(); callJob = null
+        audioJob?.cancel(); audioJob = null
+        // Keep the partial recording: stop() returns the file, attach it to the event.
+        container.audioRecorder.stop()?.let { f -> currentEventId?.let { container.sosEngine.attachAudio(it, f.absolutePath) } }
         siren.stop()
-        if (wasActive) container.sosEngine.cancel(notifyContacts = true)
+        unregisterShutdownReceiver()
+        DirectBootStore.clear(this)
+        if (wasActive) container.sosEngine.cancel(notifyContacts = true, numbers = contactNumbers)
+        currentEventId = null
         SosStateHolder.set(SosState.Idle)
         releaseWakeLock()
         if (settings.guardianEnabled) startGuardian() else stopEverything()
     }
 
     private fun stopEverything() {
+        running = false
         trackingJob?.cancel()
         siren.stop()
         container.audioRecorder.stop()
@@ -275,21 +406,32 @@ class SafetyService : LifecycleService() {
         return types
     }
 
+    /**
+     * Enters the foreground with as many service types as Android allows right now.
+     * Android 14+ refuses camera/mic (and location without background permission) when
+     * started from the background (e.g. after boot), so we step down instead of crashing.
+     */
     private fun goForeground(notification: Notification) {
-        val types = foregroundTypes()
-        try {
-            if (types == 0) startForeground(NotificationHelper.ID_SERVICE, notification)
-            else ServiceCompat.startForeground(this, NotificationHelper.ID_SERVICE, notification, types)
-        } catch (e: Exception) {
-            // e.g. API 34+: microphone/location type refused when started from background.
-            Log.w(TAG, "startForeground($types) refused, retrying with minimal type", e)
-            val fallback = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-            runCatching {
-                if (fallback == 0) startForeground(NotificationHelper.ID_SERVICE, notification)
-                else ServiceCompat.startForeground(this, NotificationHelper.ID_SERVICE, notification, fallback)
-            }.onFailure { Log.e(TAG, "Could not enter foreground", it) }
+        val full = foregroundTypes()
+        val candidates = buildList {
+            add(full)
+            if (Build.VERSION.SDK_INT >= 29) add(full and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION.or(specialUseType()))
+            add(specialUseType())
+        }.distinct()
+        for (types in candidates) {
+            val ok = runCatching {
+                if (types == 0) startForeground(NotificationHelper.ID_SERVICE, notification)
+                else ServiceCompat.startForeground(this, NotificationHelper.ID_SERVICE, notification, types)
+            }.onFailure { Log.w(TAG, "startForeground($types) refused", it) }.isSuccess
+            if (ok) return
         }
+        Log.e(TAG, "Could not enter foreground")
     }
+
+    private fun specialUseType() = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+
+    private val appVisible: Boolean
+        get() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     private fun updateNotification(notification: Notification) =
         NotificationHelper.notifyIfAllowed(this, NotificationHelper.ID_SERVICE, notification)
@@ -327,9 +469,13 @@ class SafetyService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        running = false
+        inForeground = false
         stopGuardianListeners()
         trackingJob?.cancel()
+        callJob?.cancel()
         siren.stop()
+        unregisterShutdownReceiver()
         releaseWakeLock()
         super.onDestroy()
     }
@@ -341,8 +487,13 @@ class SafetyService : LifecycleService() {
         const val ACTION_CANCEL_SOS = "com.sheshield.sos.action.CANCEL_SOS"
         const val ACTION_STOP = "com.sheshield.sos.action.STOP"
         const val ACTION_STOP_SIREN = "com.sheshield.sos.action.STOP_SIREN"
+        const val ACTION_RESUME_SOS = "com.sheshield.sos.action.RESUME_SOS"
+        const val ACTION_POWER_MENU = "com.sheshield.sos.action.POWER_MENU"
         const val POWER_PRESSES = 3
         const val EXTRA_SOURCE = "source"
+
+        @Volatile var running = false
+            private set
 
         /**
          * Starts the service safely. On Android 12+ starting a foreground service
@@ -353,7 +504,8 @@ class SafetyService : LifecycleService() {
             val intent = Intent(context, SafetyService::class.java).setAction(action).apply {
                 source?.let { putExtra(EXTRA_SOURCE, it.name) }
             }
-            ContextCompat.startForegroundService(context, intent)
+            // Already running in the foreground -> plain startService (no new 5 s startForeground deadline).
+            if (running) context.startService(intent) else ContextCompat.startForegroundService(context, intent)
             true
         }.getOrElse {
             Log.w(TAG, "Could not start service for $action", it)

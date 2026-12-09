@@ -27,7 +27,7 @@ data class UserSettings(
     val autoCall112: Boolean = true,
     val emergencyNumber: String = "112",
     /** Who the automatic SOS call goes to. */
-    val callTarget: CallTarget = CallTarget.PRIMARY_CONTACT,
+    val callTarget: CallTarget = CallTarget.ALL_CONTACTS,
     val sirenEnabled: Boolean = true,
     val sirenSeconds: Int = 60,
     val captureEvidence: Boolean = true,

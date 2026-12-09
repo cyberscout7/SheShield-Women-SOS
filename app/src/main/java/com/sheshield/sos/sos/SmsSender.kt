@@ -53,6 +53,13 @@ class SmsSender(private val context: Context, private val sims: SimSelector) {
         Report(sent = results.count { it }, failed = results.count { !it })
     }
 
+    /** Blocking, fire-and-forget send used by the shutdown receiver (a few seconds left). */
+    fun sendImmediately(numbers: List<String>, message: String): Int {
+        if (!canSendDirectly) return 0
+        val manager = smsManager ?: return 0
+        return numbers.distinct().count { sendOne(manager, it, message) }
+    }
+
     private fun sendOne(manager: SmsManager, number: String, message: String): Boolean = try {
         val parts = manager.divideMessage(message)
         if (parts.size > 1) manager.sendMultipartTextMessage(number, null, parts, null, null)

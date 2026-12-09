@@ -40,5 +40,6 @@ class AppContainer(context: Context) {
     val phoneBook by lazy { com.sheshield.sos.data.PhoneBookReader(app) }
     val evidenceCamera by lazy { EvidenceCamera(app) }
 
+    val callChain by lazy { com.sheshield.sos.sos.CallChain(app, caller) }
     val sosEngine by lazy { SosEngine(app, contacts, history, settings, location, sms, caller) }
 }

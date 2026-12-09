@@ -15,7 +15,10 @@ import com.sheshield.sos.core.hasPermission
  */
 class EmergencyCaller(private val context: Context, private val sims: SimSelector) {
 
-    fun call(number: String, simChoice: Int = 0): Boolean {
+    fun call(number: String, simChoice: Int = 0): Boolean = placeDirect(number, simChoice) || openDialer(number)
+
+    /** Places the call straight away (no UI). false if CALL_PHONE is missing or refused. */
+    fun placeDirect(number: String, simChoice: Int = 0): Boolean {
         val uri = Uri.fromParts("tel", number, null)
         if (context.hasPermission(PermissionPolicy.CALL_PHONE)) {
             try {
@@ -26,10 +29,10 @@ class EmergencyCaller(private val context: Context, private val sims: SimSelecto
                 telecom.placeCall(uri, extras)
                 return true
             } catch (e: SecurityException) {
-                Log.w("EmergencyCaller", "placeCall denied, falling back to dialer", e)
+                Log.w("EmergencyCaller", "placeCall denied", e)
             }
         }
-        return openDialer(number)
+        return false
     }
 
     /** No permission needed: opens the dialer with the number pre-filled. */

@@ -1,5 +1,6 @@
 package com.sheshield.sos
 
+import com.sheshield.sos.core.CallChainPolicy
 import com.sheshield.sos.core.CallTarget
 import com.sheshield.sos.core.CallTargetResolver
 import com.sheshield.sos.core.GeoPoint
@@ -24,6 +25,20 @@ class LiveSosLogicTest {
 
     @Test fun `blank emergency number defaults to 112`() =
         assertEquals("112", CallTargetResolver.resolve(CallTarget.EMERGENCY_NUMBER, emptyList(), ""))
+
+    @Test fun `all contacts are called in primary-first order without duplicates`() =
+        assertEquals(
+            listOf("+919000000001", "+919000000002"),
+            CallTargetResolver.resolveAll(CallTarget.ALL_CONTACTS, listOf("+919000000001", "+919000000002", "+919000000001"), "112"),
+        )
+
+    @Test fun `all contacts with none saved calls the emergency number`() =
+        assertEquals(listOf("112"), CallTargetResolver.resolveAll(CallTarget.ALL_CONTACTS, emptyList(), "112"))
+
+    @Test fun `short calls move to the next contact, long calls stop the chain`() {
+        assertTrue(CallChainPolicy.shouldCallNext(8_000))   // not answered / rejected
+        assertFalse(CallChainPolicy.shouldCallNext(90_000)) // answered and talked
+    }
 
     // ---------------- live location while moving
 

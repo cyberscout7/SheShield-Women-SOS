@@ -6,6 +6,9 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import androidx.core.content.ContextCompat
 import android.util.Log
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -20,6 +23,7 @@ import kotlin.math.sin
  */
 class SirenPlayer(context: Context) {
 
+    private val vibrator: Vibrator? = ContextCompat.getSystemService(context, Vibrator::class.java)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val scheduler = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "sos-siren") }
     private var track: AudioTrack? = null
@@ -42,6 +46,7 @@ class SirenPlayer(context: Context) {
             t.setLoopPoints(0, pcm.size, -1) // loop forever until stop()
             t.play()
             track = t
+            vibrateContinuously()
             stopTask = scheduler.schedule({ stop() }, seconds.toLong(), TimeUnit.SECONDS)
         } catch (e: Exception) {
             Log.e("SirenPlayer", "Siren failed", e)
@@ -55,9 +60,21 @@ class SirenPlayer(context: Context) {
         stopTask = null
         track?.let { runCatching { it.stop() }; it.release() }
         track = null
+        runCatching { vibrator?.cancel() }
         if (savedVolume >= 0) {
             runCatching { audioManager.setStreamVolume(AudioManager.STREAM_ALARM, savedVolume, 0) }
             savedVolume = -1
+        }
+    }
+
+    /** Strong repeating vibration for as long as the siren plays. */
+    @Suppress("DEPRECATION")
+    private fun vibrateContinuously() {
+        val v = vibrator ?: return
+        val pattern = longArrayOf(0, 800, 300)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(pattern, 0))
+            else v.vibrate(pattern, 0)
         }
     }
 

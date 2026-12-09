@@ -15,10 +15,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Location: foreground ("while in use") only. The foreground service keeps
-         access alive when the screen is off, so ACCESS_BACKGROUND_LOCATION is NOT needed. -->
+    <!-- Location: "while in use" is enough normally - the foreground service keeps
+         access alive when the screen is off. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- OPTIONAL, asked only from Settings: lets live tracking resume by itself after
+         the phone is restarted during an SOS (no app is visible at that moment). -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <!-- Emergency actions -->
     <uses-permission android:name="android.permission.SEND_SMS" />
@@ -120,11 +123,30 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Volume-down x4 SOS while the app is closed + power-menu watch during SOS -->
+        <service
+            android:name=".service.VolumeKeyService"
+            android:exported="false"
+            android:label="@string/volume_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/volume_key_service" />
+        </service>
+
+        <!-- directBootAware: runs right after a restart, even before the phone is unlocked,
+             so contacts are told if the phone was switched off during an SOS. -->
         <receiver
             android:name=".receiver.BootReceiver"
+            android:directBootAware="true"
             android:exported="false">
             <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
 
