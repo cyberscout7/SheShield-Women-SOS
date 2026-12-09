@@ -6,10 +6,13 @@ import re, subprocess, sys, time
 
 def dump():
     for _ in range(5):
-        subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/ui.xml"], capture_output=True)
-        out = subprocess.run(["adb", "shell", "cat", "/sdcard/ui.xml"], capture_output=True, text=True).stdout
-        if "<hierarchy" in out:
-            return out
+        try:
+            subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/ui.xml"], capture_output=True, timeout=15)
+            out = subprocess.run(["adb", "shell", "cat", "/sdcard/ui.xml"], capture_output=True, text=True, timeout=10).stdout
+            if "<hierarchy" in out:
+                return out
+        except subprocess.TimeoutExpired:
+            pass
         time.sleep(1)
     return ""
 
@@ -27,7 +30,7 @@ def find(attr, value, xml):
 def main():
     cmd, value = sys.argv[1], sys.argv[2]
     attr = "content-desc" if cmd == "tapdesc" else "text"
-    for _ in range(6):
+    for _ in range(3):
         pos = find(attr, value, dump())
         if pos:
             if cmd != "has":

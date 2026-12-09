@@ -172,6 +172,11 @@ class SosViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** One-screen setup: name + first trusted contact. */
+    /** Debug/demo only (CI screenshots). */
+    fun addDemoContact(name: String, phone: String) = viewModelScope.launch {
+        runCatching { container.contacts.add(name, phone, "") }
+    }
+
     fun completeOnboarding(name: String, contactName: String, contactPhone: String) = viewModelScope.launch {
         if (contactPhone.isNotBlank()) container.contacts.add(contactName.ifBlank { "Emergency contact" }, contactPhone, "")
         container.settings.update { it.copy(userName = name.trim(), onboardingDone = true) }

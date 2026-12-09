@@ -82,6 +82,15 @@ class MainActivity : ComponentActivity() {
             }
             ACTION_FAKE_CALL -> pendingRoute.value = Screen.FakeCall.route
         }
+        // Debug builds only: hooks used by the CI screenshot workflow (scripts/screenshots.sh).
+        if (com.sheshield.sos.BuildConfig.DEBUG && intent != null) {
+            if (intent.getBooleanExtra("demo_seed", false)) {
+                sosViewModel.completeOnboarding("Priya", "Mom", "9876543210")
+                sosViewModel.addDemoContact("Sister", "9123456780")
+            }
+            if (intent.getBooleanExtra("demo_safe", false)) sosViewModel.imSafe()
+            intent.getStringExtra("demo_route")?.let { pendingRoute.value = it }
+        }
     }
 
     private fun refreshPermissions() {

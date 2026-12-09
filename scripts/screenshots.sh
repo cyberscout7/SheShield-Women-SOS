@@ -1,60 +1,54 @@
 #!/usr/bin/env bash
 # Captures real screenshots of the debug APK on the CI emulator.
+# Navigation uses debug-only intent extras (see MainActivity.handleIntent), because the
+# pulsing SOS animation never lets uiautomator see an "idle" screen.
 set -u
 PKG=com.sheshield.sos
+ACT=$PKG/.ui.MainActivity
 OUT=docs/screenshots
 mkdir -p "$OUT"
-ui() { python3 scripts/ui.py "$@" || true; }
-shot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/$1.png"; echo "saved $1"; }
-type_text() { adb shell input text "$(echo "$1" | sed 's/ /%s/g')"; sleep 0.5; }
+shot() { sleep "${2:-3}"; timeout 20 adb exec-out screencap -p > "$OUT/$1.png" && echo "saved $1"; }
+open_app() { timeout 30 adb shell am start -f 0x20000000 -n $ACT "$@" >/dev/null; }
+route() { open_app --es demo_route "$1"; }
 
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
-for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION SEND_SMS CALL_PHONE READ_PHONE_STATE RECORD_AUDIO CAMERA POST_NOTIFICATIONS READ_CONTACTS; do
+for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION SEND_SMS CALL_PHONE READ_PHONE_STATE RECORD_AUDIO CAMERA POST_NOTIFICATIONS READ_CONTACTS; do
   adb shell pm grant $PKG android.permission.$p 2>/dev/null || true
 done
 adb shell dumpsys deviceidle whitelist +$PKG >/dev/null 2>&1 || true
 adb shell settings put system screen_off_timeout 1800000
 adb shell svc power stayon true
-adb emu geo fix 77.5946 12.9716 2>/dev/null || true
-adb shell cmd uimode night no 2>/dev/null || true
-# Silence the emulator so the siren test doesn't matter, and keep the status bar clean.
+timeout 10 adb emu geo fix 77.5946 12.9716 || true
+# Clean demo status bar.
 adb shell settings put global sysui_demo_allowed 1
-adb shell am broadcast -a com.android.systemui.demo -e command enter >/dev/null
-adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0930 >/dev/null
-adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 82 -e plugged false >/dev/null
-adb shell am broadcast -a com.android.systemui.demo -e command network -e mobile show -e level 4 -e datatype 4g >/dev/null
-adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
+for args in "enter" "clock -e hhmm 0930" "battery -e level 82 -e plugged false" "network -e mobile show -e level 4 -e datatype 4g" "notifications -e visible false"; do
+  adb shell am broadcast -a com.android.systemui.demo -e command $args >/dev/null
+done
 
-adb shell am start -W -n $PKG/.ui.MainActivity
+timeout 30 adb shell am start -W -n $ACT >/dev/null
+shot 01_welcome 8
+
+open_app --ez demo_seed true --es demo_route setup
+shot 02_safety_setup 5
+adb shell input swipe 540 1800 540 700 300
+shot 03_safety_setup_more 2
+
+timeout 10 adb emu geo fix 77.5946 12.9716 || true
+route home;      shot 04_home 6
+route contacts;  shot 05_contacts
+route helplines; shot 06_helplines
+route settings;  shot 07_settings
+
+# SOS on the emulator (fake SIM and fake numbers, nothing real is sent).
+route home; sleep 2
+open_app -a com.sheshield.sos.action.TRIGGER_SOS
+shot 08_sos_countdown 1
 sleep 6
-shot 01_welcome 1
+adb shell input keyevent KEYCODE_ENDCALL || true
+route home
+shot 09_sos_active 3
 
-# Fill the welcome dialog.
-ui tap "Your name";            type_text "Priya"
-ui tap "Contact name";         type_text "Mom"
-ui tap "Mobile number";        type_text "9876543210"
-adb shell input keyevent 111   # hide keyboard
-shot 02_welcome_filled 1
-ui tap "Save & continue setup"
-shot 03_safety_setup 3
-
-adb shell input keyevent 4     # back to Home
-adb emu geo fix 77.5946 12.9716 2>/dev/null || true
-shot 04_home 5
-
-ui tap "Contacts";  shot 05_contacts 2
-ui tap "Helplines"; shot 06_helplines 2
-ui tap "Settings";  shot 07_settings 2
-ui tap "Alarm";     shot 08_settings_alarm 2
-ui tap "Home";      sleep 2
-
-# Trigger an SOS on the emulator (fake SIM, nothing real is sent).
-ui tapdesc "Emergency SOS button"
-shot 09_sos_countdown 1
-sleep 6
-shot 10_sos_active 4
-ui tap "I'm safe"
-sleep 3
-ui tap "History";   shot 11_history 3
+open_app --ez demo_safe true --es demo_route history
+shot 10_history 5
 
 ls -la "$OUT"
