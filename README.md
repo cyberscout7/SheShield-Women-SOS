@@ -1,4 +1,45 @@
-# SheShield SOS: Women Safety & Live Location Tracker (Android, Kotlin)
+<p align="center">
+  <img src="docs/images/wipro-logo.png" alt="Wipro" width="150"/>
+</p>
+
+<h1 align="center">SheShield SOS – Women Safety &amp; Live Location Tracker</h1>
+
+<hr/>
+
+<p align="center"><b>One tap, shake or button press. Help is on the way.</b></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Kotlin-2.2.20-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin 2.2.20"/> <img src="https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3"/> <img src="https://img.shields.io/badge/Architecture-MVVM_%2B_Repository-2E7D32?style=for-the-badge" alt="Architecture MVVM %2B Repository"/>
+  <br/>
+  <img src="https://img.shields.io/badge/Storage-Room_%2B_DataStore-00897B?style=for-the-badge&logo=sqlite&logoColor=white" alt="Storage Room %2B DataStore"/> <img src="https://img.shields.io/badge/Background-WorkManager_%2B_Foreground_Service-F57C00?style=for-the-badge" alt="Background WorkManager %2B Foreground Service"/> <img src="https://img.shields.io/badge/Networking-Retrofit_%2B_Gson-0F9D58?style=for-the-badge&logo=square&logoColor=white" alt="Networking Retrofit %2B Gson"/>
+  <br/>
+  <img src="https://img.shields.io/badge/Camera-CameraX-8E24AA?style=for-the-badge&logo=android&logoColor=white" alt="Camera CameraX"/> <img src="https://img.shields.io/badge/Testing-JUnit4_%2B_LeakCanary-D32F2F?style=for-the-badge&logo=junit5&logoColor=white" alt="Testing JUnit4 %2B LeakCanary"/> <img src="https://img.shields.io/badge/Android-6.0_to_16_(API_23--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 6.0 to 16 (API 23--36)"/> <img src="https://img.shields.io/badge/CI-GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI GitHub Actions"/>
+</p>
+
+<hr/>
+
+## 🎓 Wipro Project Evaluation & Guidance
+
+> **Project Evaluation:** This complete Android application was developed for the **Wipro Project Evaluation** under the **CoE "Android with Kotlin"** training program.
+>
+> **Developed By:** Amit Kumar Bisoyi ([@cyberscout7](https://github.com/cyberscout7))
+>
+> **Guidance:** Built on the Wipro CoE syllabus. Every topic, from Kotlin basics to Coroutines, MVVM, WorkManager, Retrofit, Jetpack Compose Navigation, the Manifest, JUnit and LeakCanary, is used in real, working code. See the [syllabus → code map](#syllabus--code-map).
+
+**For evaluators: quick check in 5 minutes**
+
+| What to check | Where |
+|---|---|
+| Download and install the app | [Deployment guide](#deployment-guide-step-by-step) → Step 2B and Step 3 |
+| How an SOS works end to end | [Flow diagram](#from-danger-to-help-in-seconds) |
+| Architecture (MVVM) | [Architecture diagram](#architecture-mvvm) and [Project structure](#project-structure) |
+| Each syllabus topic in code | [Syllabus → code map](#syllabus--code-map) |
+| Unit tests (53 JUnit tests) | `./gradlew testDebugUnitTest`, or the green **Android CI** run in the Actions tab |
+| What it looks like | [Screenshots](#screenshots) |
+
+<hr/>
+
+## 📌 About the project
 
 SheShield is a complete Android app, written in Kotlin with Jetpack Compose, that helps a woman in danger alert her trusted people within seconds. A single action sends an **SMS with a live Google Maps link** to saved contacts, **auto-calls 112**, **records audio evidence**, and keeps **sharing live location** from a foreground service until she taps **"I'm safe"**. SMS goes through the SIM, so the core alert **works with no internet**.
 
@@ -18,7 +59,7 @@ It is built as a **Wipro fresher / CoE "Android with Kotlin" capstone**. Every s
 
 ---
 
-## How it works
+## 🔄 How it works
 
 ### From danger to help, in seconds
 
@@ -89,7 +130,9 @@ flowchart LR
     FS -. SosStateHolder StateFlow .-> VM
 ```
 
-## Screenshots
+<a id="screenshots"></a>
+
+## 📱 Screenshots
 
 Real screenshots from the app running on an Android 14 emulator (captured automatically by `.github/workflows/screenshots.yml`).
 
@@ -101,7 +144,7 @@ Real screenshots from the app running on an Android 14 emulator (captured automa
 
 ---
 
-## Features
+## ✨ Features
 
 ### Research: what existing apps do, and what SheShield took from them
 
@@ -140,7 +183,7 @@ Real screenshots from the app running on an Android 14 emulator (captured automa
 
 ---
 
-## Compatibility: how each Android version is handled
+## 📲 Compatibility: how each Android version is handled
 
 | API | Android | What changes | Where it's handled |
 |---|---|---|---|
@@ -160,7 +203,9 @@ Devices **without Google Play services** (Huawei, AOSP) fall back from the Fused
 
 ---
 
-## Syllabus → code map
+<a id="syllabus--code-map"></a>
+
+## 📚 Syllabus → code map
 
 | # | Syllabus topic | Where to look |
 |---|---|---|
@@ -178,7 +223,9 @@ Devices **without Google Play services** (Huawei, AOSP) fall back from the Fused
 
 ---
 
-## Project structure
+<a id="project-structure"></a>
+
+## 🗂️ Project structure
 
 ```
 app/src/main/java/com/sheshield/sos/
@@ -211,7 +258,9 @@ After that, `SafetyService` records audio and sends live-location SMS updates un
 
 ---
 
-## Deployment guide (step by step)
+<a id="deployment-guide-step-by-step"></a>
+
+## 🚀 Deployment guide (step by step)
 
 Pick **one** of the two build routes in step 2. Route A needs a computer with Android Studio, route B needs only a browser.
 
@@ -298,7 +347,7 @@ The release APK is signed with the debug key so it installs out of the box. For 
 
 ---
 
-## Notes & limitations
+## ⚠️ Notes & limitations
 - **Play Store policy:** `SEND_SMS` and `CALL_PHONE` are restricted permissions on Google Play. A Play release would need a policy declaration, or would have to switch to opening the SMS app (`ACTION_SENDTO`). Sideloaded and debug builds work as shown.
 - **Power-button detection** counts screen on/off events, so it only works while Guardian mode is running. Some OEM ROMs (MIUI, ColorOS) kill background services, so ask users to disable battery optimisation for the app.
 - **APK installed from a file (WhatsApp, Files, browser):** Android 13+ treats SMS and Accessibility as *restricted settings* for such apps and shows "App was denied access". Installs from Android Studio / ADB are exempt, which is why SMS worked there. Fix once: **App info → ⋮ → Allow restricted settings**, then allow SMS. The Safety setup screen walks through this. Until it's fixed, every SOS opens the SMS app (and a notification) with all contacts and the location link filled in, so one tap on Send still alerts everyone, and History shows why the SMS failed.
@@ -306,7 +355,7 @@ The release APK is signed with the debug key so it installs out of the box. For 
 - After a reboot, Android 14+ doesn't allow restarting a location or microphone service, so the app shows a reminder notification instead.
 - Helpline numbers are national (India) numbers verified at the time of writing. State-specific numbers can be added in `Helplines.all`.
 
-## Ideas for extension
+## 💡 Ideas for extension
 Video evidence (CameraX) · Firebase backend with a web dashboard for live tracking · nearby police stations (Maps SDK / Places) · Wear OS SOS tile · voice keyword trigger · multi-language UI (Hindi, Telugu, Odia).
 
 ---
