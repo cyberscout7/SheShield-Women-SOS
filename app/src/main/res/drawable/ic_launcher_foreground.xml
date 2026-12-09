@@ -1,10 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SheShield logo: shield + location pin with a woman's silhouette + alert waves. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Shield -->
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M54,24 L78,33 L78,52 C78,67 67,79 54,84 C41,79 30,67 30,52 L30,33 Z" />
-    <!-- SOS bar -->
-    <path android:fillColor="#D32F2F"
-        android:pathData="M51,38 h6 v20 h-6 z M51,63 h6 v6 h-6 z" />
+    <group android:scaleX="0.14" android:scaleY="0.14" android:translateX="18.16" android:translateY="18.16">
+        <!-- alert waves -->
+        <path android:pathData="M376,96 a64,64 0 0,1 42,42" android:strokeColor="#FFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeAlpha="0.9" />
+        <path android:pathData="M386,62 a100,100 0 0,1 66,66" android:strokeColor="#FFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeAlpha="0.55" />
+        <!-- shield -->
+        <path android:fillColor="#FFFFFF" android:pathData="M256,78 L398,128 V250 C398,344 336,410 256,440 C176,410 114,344 114,250 V128 Z" />
+        <!-- location pin -->
+        <path android:pathData="M256,150 C204,150 166,188 166,238 C166,302 256,378 256,378 C256,378 346,302 346,238 C346,188 308,150 256,150 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="256" android:startY="150" android:endX="256" android:endY="378">
+                    <item android:offset="0" android:color="#FFFF4F81" />
+                    <item android:offset="1" android:color="#FF8E24AA" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- woman silhouette -->
+        <path android:fillColor="#FFFFFF" android:pathData="M226,212 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M206,300 C210,262 230,246 256,246 C282,246 302,262 306,300 C290,318 274,330 256,344 C238,330 222,318 206,300 Z" />
+    </group>
 </vector>
