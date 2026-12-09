@@ -41,7 +41,7 @@
 
 ## 📌 About the project
 
-SheShield is a complete Android app, written in Kotlin with Jetpack Compose, that helps a woman in danger alert her trusted people within seconds. A single action sends an **SMS with a live Google Maps link** to saved contacts, **auto-calls 112**, **records audio evidence**, and keeps **sharing live location** from a foreground service until she taps **"I'm safe"**. SMS goes through the SIM, so the core alert **works with no internet**.
+SheShield is a complete Android app, written in Kotlin with Jetpack Compose, that helps a woman in danger alert her trusted people within seconds. A single action sends an **SMS with a live Google Maps link** to saved contacts, **auto-calls them one by one**, **sounds a loud siren**, **records photo, video and audio evidence**, and keeps **sharing live location** from a foreground service until she taps **"I'm safe"**. SMS goes through the SIM, so the core alert **works with no internet**.
 
 It is built as a **Wipro fresher / CoE "Android with Kotlin" capstone**. Every syllabus topic is used in real code (see the [syllabus map](#syllabus--code-map)).
 
