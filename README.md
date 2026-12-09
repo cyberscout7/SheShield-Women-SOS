@@ -18,14 +18,6 @@
 
 <hr/>
 
-## 👥 Developed by
-
-| Name | Roll No. |
-|---|---|
-| **Abinash Nanda** ([@cyberscout7](https://github.com/cyberscout7)) | 2301020439 |
-| **Susanta Mallick** | 2301020323 |
-| **Pratik Priyadarshi** | 2301020547 |
-
 ## 🧭 Quick tour of this project
 
 | What to check | Where |
@@ -339,3 +331,13 @@ Video evidence (CameraX) · Firebase backend with a web dashboard for live track
 
 ---
 *Educational project for the Wipro CoE "Android with Kotlin" track. Not affiliated with any police department or with the apps referenced above.*
+
+---
+
+## 👥 Developed by
+
+| Name | Roll No. |
+|---|---|
+| **Abinash Nanda** ([@cyberscout7](https://github.com/cyberscout7)) | 2301020439 |
+| **Susanta Mallick** | 2301020323 |
+| **Pratik Priyadarshi** | 2301020547 |
