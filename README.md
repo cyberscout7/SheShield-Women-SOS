@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/wipro-logo.png" alt="Wipro" width="150"/>
+  <img src="docs/images/sheshield-logo.png" alt="SheShield SOS logo" width="150"/>
 </p>
 
 <h1 align="center">SheShield SOS – Women Safety &amp; Live Location Tracker</h1>
