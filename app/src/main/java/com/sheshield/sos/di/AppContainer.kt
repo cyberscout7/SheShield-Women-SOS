@@ -11,6 +11,7 @@ import com.sheshield.sos.data.settings.SettingsRepository
 import com.sheshield.sos.location.LocationTracker
 import com.sheshield.sos.sos.AudioRecorder
 import com.sheshield.sos.sos.EmergencyCaller
+import com.sheshield.sos.sos.SirenPlayer
 import com.sheshield.sos.sos.SmsSender
 import com.sheshield.sos.sos.SosEngine
 
@@ -32,6 +33,7 @@ class AppContainer(context: Context) {
     val sms by lazy { SmsSender(app) }
     val caller by lazy { EmergencyCaller(app) }
     val audioRecorder by lazy { AudioRecorder(app) }
+    val siren by lazy { SirenPlayer(app) }
 
     val sosEngine by lazy { SosEngine(app, contacts, history, settings, location, sms, caller) }
 }

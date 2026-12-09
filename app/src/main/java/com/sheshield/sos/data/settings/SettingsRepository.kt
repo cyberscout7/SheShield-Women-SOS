@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.sheshield.sos.core.CallTarget
 import com.sheshield.sos.core.GeoPoint
 import com.sheshield.sos.core.SosMessageBuilder
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,10 @@ data class UserSettings(
     val countdownSeconds: Int = 5,
     val autoCall112: Boolean = true,
     val emergencyNumber: String = "112",
+    /** Who the automatic SOS call goes to. */
+    val callTarget: CallTarget = CallTarget.PRIMARY_CONTACT,
+    val sirenEnabled: Boolean = true,
+    val sirenSeconds: Int = 60,
     val recordAudio: Boolean = true,
     val audioSeconds: Int = 30,
     val locationUpdateMinutes: Int = 2,
@@ -48,6 +53,9 @@ class SettingsRepository(private val context: Context) {
         val COUNTDOWN = intPreferencesKey("countdown")
         val AUTO_CALL = booleanPreferencesKey("auto_call")
         val EMERGENCY_NUMBER = stringPreferencesKey("emergency_number")
+        val CALL_TARGET = stringPreferencesKey("call_target")
+        val SIREN = booleanPreferencesKey("siren")
+        val SIREN_SECONDS = intPreferencesKey("siren_seconds")
         val RECORD_AUDIO = booleanPreferencesKey("record_audio")
         val AUDIO_SECONDS = intPreferencesKey("audio_seconds")
         val UPDATE_MIN = intPreferencesKey("update_minutes")
@@ -76,6 +84,9 @@ class SettingsRepository(private val context: Context) {
             countdownSeconds = p[Keys.COUNTDOWN] ?: d.countdownSeconds,
             autoCall112 = p[Keys.AUTO_CALL] ?: d.autoCall112,
             emergencyNumber = p[Keys.EMERGENCY_NUMBER] ?: d.emergencyNumber,
+            callTarget = p[Keys.CALL_TARGET]?.let { v -> CallTarget.entries.firstOrNull { it.name == v } } ?: d.callTarget,
+            sirenEnabled = p[Keys.SIREN] ?: d.sirenEnabled,
+            sirenSeconds = p[Keys.SIREN_SECONDS] ?: d.sirenSeconds,
             recordAudio = p[Keys.RECORD_AUDIO] ?: d.recordAudio,
             audioSeconds = p[Keys.AUDIO_SECONDS] ?: d.audioSeconds,
             locationUpdateMinutes = p[Keys.UPDATE_MIN] ?: d.locationUpdateMinutes,
@@ -112,6 +123,9 @@ class SettingsRepository(private val context: Context) {
             p[Keys.COUNTDOWN] = s.countdownSeconds.coerceIn(0, 30)
             p[Keys.AUTO_CALL] = s.autoCall112
             p[Keys.EMERGENCY_NUMBER] = s.emergencyNumber
+            p[Keys.CALL_TARGET] = s.callTarget.name
+            p[Keys.SIREN] = s.sirenEnabled
+            p[Keys.SIREN_SECONDS] = s.sirenSeconds.coerceIn(10, 300)
             p[Keys.RECORD_AUDIO] = s.recordAudio
             p[Keys.AUDIO_SECONDS] = s.audioSeconds.coerceIn(10, 300)
             p[Keys.UPDATE_MIN] = s.locationUpdateMinutes.coerceIn(1, 30)

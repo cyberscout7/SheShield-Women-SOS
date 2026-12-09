@@ -18,7 +18,11 @@ class ShakeDetector(
 ) : SensorEventListener {
 
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private val accelerometer: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    /** Prefer a wake-up accelerometer (keeps reporting with the screen off), if the phone has one. */
+    private val wakeUpAccelerometer: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true)
+    private val accelerometer: Sensor? = wakeUpAccelerometer ?: sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+
+    val usesWakeUpSensor: Boolean get() = wakeUpAccelerometer != null
     private val counter = ShakeCounter(threshold = sensitivity)
 
     val isSupported: Boolean get() = accelerometer != null

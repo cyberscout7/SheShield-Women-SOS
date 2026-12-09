@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -69,7 +70,8 @@ fun AppNavHost(
 
     LaunchedEffect(pendingRoute) {
         pendingRoute?.let {
-            navController.navigate(it) { launchSingleTop = true }
+            val tab = Screen.bottomBar.firstOrNull { s -> s.route == it }
+            if (tab != null) navController.navigateToTab(tab) else navController.navigate(it) { launchSingleTop = true }
             onPendingRouteHandled()
         }
     }
@@ -96,13 +98,7 @@ fun AppNavHost(
                 Screen.bottomBar.forEach { screen ->
                     NavigationBarItem(
                         selected = currentRoute == screen.route,
-                        onClick = {
-                            navController.navigate(screen.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        onClick = { navController.navigateToTab(screen) },
                         icon = { screen.icon?.let { Icon(it, contentDescription = screen.label) } },
                         label = { Text(screen.label) },
                     )
@@ -117,10 +113,10 @@ fun AppNavHost(
                     viewModel = sosViewModel,
                     missingPermissions = missingPermissions,
                     onGrantPermissions = onGrantPermissions,
-                    onOpenContacts = { navController.navigate(Screen.Contacts.route) },
+                    onOpenContacts = { navController.navigateToTab(Screen.Contacts) },
                     onOpenFakeCall = { navController.navigate(Screen.FakeCall.route) },
                     onOpenJourney = { navController.navigate(Screen.Journey.route) },
-                    onOpenHelplines = { navController.navigate(Screen.Helplines.route) },
+                    onOpenHelplines = { navController.navigateToTab(Screen.Helplines) },
                 )
             }
             composable(Screen.Contacts.route) {
@@ -137,6 +133,26 @@ fun AppNavHost(
     }
 
     OnboardingDialog(sosViewModel)
+}
+
+/**
+ * Bottom-bar navigation. Home is the start destination, so it is handled
+ * separately: the usual popUpTo(start){saveState} + restoreState pattern would
+ * save the Settings/Contacts stack *under Home's key* and then "restore" it when
+ * Home is tapped, so the user never got back to Home. Popping to Home fixes it.
+ */
+private fun NavHostController.navigateToTab(screen: Screen) {
+    if (screen == Screen.Home) {
+        if (!popBackStack(Screen.Home.route, inclusive = false)) {
+            navigate(Screen.Home.route) { launchSingleTop = true }
+        }
+        return
+    }
+    navigate(screen.route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
 
 @Composable

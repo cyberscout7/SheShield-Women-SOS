@@ -6,7 +6,7 @@ package com.sheshield.sos.core
 enum class TriggerSource(val label: String) {
     BUTTON("SOS button"),
     SHAKE("Phone shake"),
-    POWER_BUTTON("Power button x4"),
+    POWER_BUTTON("Power button x3"),
     VOLUME_KEY("Volume-down x4"),
     WIDGET("Home-screen widget"),
     SHORTCUT("Launcher shortcut"),

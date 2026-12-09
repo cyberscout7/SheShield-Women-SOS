@@ -23,18 +23,18 @@ It is built as a **Wipro fresher / CoE "Android with Kotlin" capstone**. Every s
 
 | App (agency) | Key idea | Implemented in SheShield as |
 |---|---|---|
-| **Himmat Plus** (Delhi Police) | SOS via button or power-button shortcut; sends location and a short audio/video clip to police and family | Big SOS button, **power button ×4** trigger, **30 s audio clip** recorded during SOS, SMS to contacts, optional **POST to a control-room server** |
+| **Himmat Plus** (Delhi Police) | SOS via button or power-button shortcut; sends location and a short audio/video clip to police and family | Big SOS button, **power button ×3** trigger (with loud siren), **30 s audio clip** recorded during SOS, SMS to contacts, optional **POST to a control-room server** |
 | **T-Safe** (Telangana Police) | Ride monitoring, live-location link shared with family, works by dialling 100/112 even on basic phones | **Safe Journey** check-in timer (auto-SOS if you don't check in), **live-location SMS every N minutes**, everything goes over **plain SMS** so it works offline |
 | **Disha** (Andhra Pradesh) | SOS by **shaking the phone**, nearby help, helplines | **Shake-to-SOS** (accelerometer) in Guardian mode, **helpline directory** |
 | Generic women-safety apps on Play Store | Fake call, widgets, emergency contacts | **Fake incoming call** (scheduled, rings on the lock screen), **home-screen SOS widget**, **launcher shortcuts**, Room-backed **contacts** |
 
 ### Full feature list
 1. **SOS button** with a cancellable countdown (0–10 s, configurable) to prevent accidental alerts. Pulsing custom Compose button.
-2. **6 ways to trigger SOS:** button · **shake** · **power button ×4** · **volume-down ×4** (app open) · **home-screen widget** · **launcher shortcut** (long-press the icon).
+2. **6 ways to trigger SOS:** button · **shake** · **power button ×3** · **volume-down ×4** (app open) · **home-screen widget** · **launcher shortcut** (long-press the icon).
 3. **SMS to every saved contact** with a Google Maps link, accuracy, time and battery %. Messages are ASCII-only, so the link fits in the first 160-character segment.
-4. **Auto-call 112** (or any number you set) through `TelecomManager.placeCall`, which also works from a background service.
+4. **Auto-call your primary emergency contact** (or 112, selectable) through `TelecomManager.placeCall`, which also works from a background service.
 5. **Audio evidence:** an AAC clip (10–120 s) is saved privately and can be played back from History.
-6. **Live location tracking:** a foreground service streams GPS and sends an **SMS update every N minutes** until "I'm safe". "I'm safe" sends an all-clear SMS.
+6. **Live location tracking:** a foreground service streams GPS and sends an **SMS update every N minutes** to ALL emergency contacts: a new SMS whenever she moves 100 m+ (max once a minute) plus a heartbeat every N minutes, until "I'm safe". "I'm safe" sends an all-clear SMS.
 7. **Offline-first:** SMS and GPS need no internet. The server alert is queued in **WorkManager** and sent when the network returns.
 8. **Emergency contacts** (Room). Add manually or **pick from the phone book (no READ_CONTACTS permission needed)**. Indian number validation and normalisation, a primary contact (★), and a limit of 10.
 9. **Helplines:** 112, 100, **1091**, **181**, NCW 7827170170, 108, 101, 1930 (cyber crime), 1098, 14567. One tap opens the dialer.
@@ -79,7 +79,7 @@ Devices **without Google Play services** (Huawei, AOSP) fall back from the Fused
 | 7 | **Retrofit + JSON** | `data/remote/Apis.kt` (`@POST @Url` + `@Body`, `@GET @Query`), `data/remote/dto/Dtos.kt` (`@SerializedName`), interceptors |
 | 8 | **Jetpack Compose**: state, layouts, components, Navigation, ViewModel, StateFlow | `ui/navigation/AppNavHost.kt` (NavHost, bottom bar, nested routes), `ui/components/SosButton.kt` (custom composable, Canvas, infinite animation), `collectAsStateWithLifecycle`, `rememberSaveable`, `LaunchedEffect`, `DisposableEffect` |
 | 9 | Manifest configuration | `AndroidManifest.xml`: permissions, `uses-feature required=false`, FGS types + `specialUse` property, `<queries>`, widget, shortcuts, `showWhenLocked`, WorkManager initializer removal |
-| 10 | **JUnit** | `app/src/test/…`: **38 tests** covering phone validation, SMS text, power/volume/shake gesture detection, the per-API permission matrix, `Outcome`, and the contacts repository + ViewModel using a fake DAO and `Dispatchers.setMain` |
+| 10 | **JUnit** | `app/src/test/…`: **46 tests** covering phone validation, SMS text, power/volume/shake gesture detection, the per-API permission matrix, `Outcome`, and the contacts repository + ViewModel using a fake DAO and `Dispatchers.setMain` |
 | 11 | **LeakCanary** / Profiler | `debugImplementation(libs.leakcanary)`. Nothing else to set up: install the debug APK and a "Leaks" launcher icon appears. Leak-safe choices: `AppContainer` holds only the application context, the `MediaPlayer` is released in `DisposableEffect`, and receivers and sensors are unregistered in `onDestroy` |
 
 ---
@@ -126,7 +126,7 @@ After that, `SafetyService` records audio and sends live-location SMS updates un
 
 ### Command line
 ```bash
-./gradlew testDebugUnitTest     # run the 38 JUnit tests
+./gradlew testDebugUnitTest     # run the 46 JUnit tests
 ./gradlew assembleDebug         # → app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```

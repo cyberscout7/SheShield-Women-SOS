@@ -2,6 +2,7 @@ package com.sheshield.sos.sos
 
 import android.content.Context
 import android.util.Log
+import com.sheshield.sos.core.CallTargetResolver
 import com.sheshield.sos.core.GeoPoint
 import com.sheshield.sos.core.SosMessageBuilder
 import com.sheshield.sos.core.TriggerSource
@@ -37,6 +38,7 @@ class SosEngine(
         val smsSent: Int,
         val smsFailed: Int,
         val called: Boolean,
+        val calledNumber: String?,
         val noContacts: Boolean,
     )
 
@@ -44,8 +46,8 @@ class SosEngine(
         val s = settings.current()
         val numbers = contacts.all().map { it.phone }
 
-        // 1. Location: fresh fix (12s max) -> otherwise last saved one.
-        val point = location.currentLocation() ?: settings.currentLastLocation()
+        // 1. Location: fresh fix (8s max) -> otherwise last saved one.
+        val point = location.currentLocation(timeoutMillis = 8_000) ?: settings.currentLastLocation()
         point?.let { settings.saveLastLocation(it) }
 
         // 2. Log the event first so nothing is lost even if a later step crashes.
@@ -62,8 +64,9 @@ class SosEngine(
         val message = SosMessageBuilder.build(s.userName, s.messageTemplate, point, context.batteryPercent())
         val report = sms.sendToAll(numbers, message)
 
-        // 4. Auto-call 112 (or the configured number).
-        val called = placeCall && s.autoCall112 && caller.call(s.emergencyNumber)
+        // 4. Auto-call: primary emergency contact (default) or 112.
+        val numberToCall = CallTargetResolver.resolve(s.callTarget, numbers, s.emergencyNumber)
+        val called = placeCall && s.autoCall112 && caller.call(numberToCall)
 
         history.get(eventId)?.let {
             history.update(it.copy(smsSent = report.sent, smsFailed = report.failed, called = called))
@@ -73,7 +76,7 @@ class SosEngine(
         AlertSyncWorker.enqueue(context, eventId, numbers.size)
 
         Log.i(TAG, "SOS[$source] id=$eventId sms=${report.sent}/${numbers.size} call=$called loc=${point?.toMapsLink()}")
-        return SosResult(eventId, point, report.sent, report.failed, called, numbers.isEmpty())
+        return SosResult(eventId, point, report.sent, report.failed, called, numberToCall.takeIf { called }, numbers.isEmpty())
     }
 
     /** Periodic live-location SMS while SOS is active. */

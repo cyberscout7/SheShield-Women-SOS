@@ -99,6 +99,10 @@ class SosViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun stopSiren() {
+        SafetyService.send(getApplication(), SafetyService.ACTION_STOP_SIREN)
+    }
+
     fun imSafe() {
         SafetyService.send(getApplication(), SafetyService.ACTION_CANCEL_SOS)
     }

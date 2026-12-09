@@ -39,6 +39,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,7 +55,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sheshield.sos.core.BackgroundHelper
+import com.sheshield.sos.core.CallTarget
 import com.sheshield.sos.core.PermissionPolicy
+import com.sheshield.sos.service.SafetyService
 import com.sheshield.sos.core.SosState
 import com.sheshield.sos.core.TriggerSource
 import com.sheshield.sos.core.toMapsLink
@@ -113,14 +122,16 @@ fun HomeScreen(
                 SosButton(onPress = { viewModel.startCountdown(TriggerSource.BUTTON) })
                 Text(
                     "Sends SMS with your live location to $contactCount contact(s)" +
-                        if (settings.autoCall112) " and calls ${settings.emergencyNumber}" else "",
+                        if (!settings.autoCall112) ""
+                        else if (settings.callTarget == CallTarget.PRIMARY_CONTACT && contactCount > 0) " and calls your primary contact"
+                        else " and calls ${settings.emergencyNumber}",
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (s is SosState.Error) Text("Last error: ${s.message}", color = SosRed)
             }
             is SosState.Countdown -> CountdownPanel(s, onCancel = viewModel::cancelCountdown, onSendNow = viewModel::sendNow)
-            is SosState.Active -> ActivePanel(s, onSafe = viewModel::imSafe, onShare = {
+            is SosState.Active -> ActivePanel(s, onSafe = viewModel::imSafe, onStopSiren = viewModel::stopSiren, onShare = {
                 s.lastLocationLink?.let { link -> shareText(context, "I need help! My live location: $link") }
             })
         }
@@ -131,13 +142,17 @@ fun HomeScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Guardian mode", fontWeight = FontWeight.Bold)
                     Text(
-                        if (guardian) "Listening: shake phone hard or press power x4"
+                        if (guardian) "Listening: shake phone hard or press power x${SafetyService.POWER_PRESSES}"
                         else "Turn on to trigger SOS by shaking or power button",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 Switch(checked = settings.guardianEnabled, onCheckedChange = { viewModel.setGuardian(it) })
             }
+        }
+
+        if (settings.guardianEnabled) {
+            BackgroundReliabilityCard()
         }
 
         // Current location card
@@ -199,6 +214,42 @@ fun HomeScreen(
     }
 }
 
+/**
+ * ColorOS / MIUI etc. kill background services. Ask for the battery exemption and
+ * point to the OEM auto-start screen so Guardian mode keeps listening.
+ */
+@Composable
+private fun BackgroundReliabilityCard() {
+    val context = LocalContext.current
+    var exempt by remember { mutableStateOf(BackgroundHelper.isIgnoringBatteryOptimizations(context)) }
+    var showHint by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        exempt = BackgroundHelper.isIgnoringBatteryOptimizations(context)
+    }
+    if (exempt && !BackgroundHelper.isAggressiveOem) return
+
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Keep Guardian mode running", fontWeight = FontWeight.Bold)
+            Text(
+                "Your phone may stop SheShield in the background, so shake and power-button SOS would not work.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row {
+                if (!exempt) {
+                    TextButton(onClick = {
+                        runCatching { launcher.launch(BackgroundHelper.batteryExemptionIntent(context)) }
+                    }) { Text("Allow battery") }
+                }
+                if (BackgroundHelper.isAggressiveOem) {
+                    TextButton(onClick = { showHint = true; BackgroundHelper.openAutostartSettings(context) }) { Text("Auto-start") }
+                }
+            }
+            if (showHint) Text(BackgroundHelper.autostartHint(), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
 @Composable
 private fun CountdownPanel(s: SosState.Countdown, onCancel: () -> Unit, onSendNow: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = SosRed), modifier = Modifier.fillMaxWidth()) {
@@ -220,7 +271,7 @@ private fun CountdownPanel(s: SosState.Countdown, onCancel: () -> Unit, onSendNo
 }
 
 @Composable
-private fun ActivePanel(s: SosState.Active, onSafe: () -> Unit, onShare: () -> Unit) {
+private fun ActivePanel(s: SosState.Active, onSafe: () -> Unit, onStopSiren: () -> Unit, onShare: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = SosRed), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Filled.Warning, null, tint = Color.White, modifier = Modifier.size(48.dp))
@@ -236,6 +287,7 @@ private fun ActivePanel(s: SosState.Active, onSafe: () -> Unit, onShare: () -> U
                 }
                 Button(onClick = onSafe, colors = ButtonDefaults.buttonColors(containerColor = SafeGreen)) { Text("I'M SAFE") }
             }
+            TextButton(onClick = onStopSiren) { Text("Stop siren", color = Color.White) }
         }
     }
 }

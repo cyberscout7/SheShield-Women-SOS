@@ -16,6 +16,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.sheshield.sos.appContainer
+import com.sheshield.sos.core.GeoPoint
+import com.sheshield.sos.core.LiveUpdatePolicy
 import com.sheshield.sos.core.PermissionPolicy
 import com.sheshield.sos.core.PressPatternDetector
 import com.sheshield.sos.core.SosState
@@ -47,11 +49,13 @@ class SafetyService : LifecycleService() {
 
     private var shakeDetector: ShakeDetector? = null
     private var screenReceiverRegistered = false
-    private val powerPattern = PressPatternDetector(requiredPresses = 4, windowMillis = 4_000)
+    private val powerPattern = PressPatternDetector(requiredPresses = POWER_PRESSES, windowMillis = 3_000)
 
     private var trackingJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var guardianMode = false
+    private val siren by lazy { container.siren }
+    private var guardianWakeLock: PowerManager.WakeLock? = null
 
     /** SYLLABUS: CoroutineExceptionHandler - a failing step must never crash the SOS service. */
     private val errorHandler = CoroutineExceptionHandler { _, e ->
@@ -83,6 +87,7 @@ class SafetyService : LifecycleService() {
                     triggerSos(source)
                 }
                 ACTION_CANCEL_SOS -> cancelSos()
+                ACTION_STOP_SIREN -> siren.stop()
                 ACTION_STOP -> stopEverything()
                 else -> {
                     if (settings.guardianEnabled) startGuardian()
@@ -101,6 +106,9 @@ class SafetyService : LifecycleService() {
         if (settings.shakeEnabled && shakeDetector == null) {
             shakeDetector = ShakeDetector(this, settings.shakeSensitivity) { triggerSos(TriggerSource.SHAKE) }
                 .also { it.start() }
+            // A non-wake-up accelerometer stops when the CPU sleeps (screen off).
+            // Hold a partial wake lock so shake detection keeps working in a pocket.
+            if (shakeDetector?.usesWakeUpSensor == false) acquireGuardianWakeLock()
         }
         if (settings.powerButtonEnabled && !screenReceiverRegistered) {
             val filter = IntentFilter().apply {
@@ -122,6 +130,8 @@ class SafetyService : LifecycleService() {
             runCatching { unregisterReceiver(screenReceiver) }
             screenReceiverRegistered = false
         }
+        guardianWakeLock?.takeIf { it.isHeld }?.release()
+        guardianWakeLock = null
         guardianMode = false
         SosStateHolder.setGuardian(false)
     }
@@ -134,6 +144,7 @@ class SafetyService : LifecycleService() {
         if (isSosActive()) return
         vibrate()
         acquireWakeLock()
+        if (settings.sirenEnabled) siren.start(settings.sirenSeconds)
         val startedAt = System.currentTimeMillis()
         SosStateHolder.set(SosState.Active(source, startedAt, 0, 0, null, recording = false))
         updateNotification(NotificationHelper.sosActive(this, "Getting your location and alerting contacts..."))
@@ -154,29 +165,42 @@ class SafetyService : LifecycleService() {
             SosStateHolder.set(SosState.Active(source, startedAt, result.smsSent, result.smsFailed, link, recording))
             val text = buildString {
                 append(if (result.noContacts) "No contacts saved! " else "SMS sent to ${result.smsSent} contact(s). ")
-                if (result.called) append("Calling ${settings.emergencyNumber}. ")
+                result.calledNumber?.let { append("Calling $it. ") }
                 append(link ?: "Location unavailable - turn on GPS.")
             }
             updateNotification(NotificationHelper.sosActive(this@SafetyService, text))
-            startLiveTracking()
+            startLiveTracking(result.location)
         }
     }
 
-    /** Live location: SMS update every N minutes while SOS is active. */
-    private fun startLiveTracking() {
+    /**
+     * Live location while SOS is active: GPS every 15 s; an SMS with the new Maps
+     * link goes out whenever she has moved 100 m+ (at most once a minute), plus a
+     * heartbeat every N minutes even when standing still.
+     */
+    private fun startLiveTracking(initial: GeoPoint?) {
         trackingJob?.cancel()
         if (!hasLocationPermission()) return
-        val intervalMs = settings.locationUpdateMinutes * 60_000L
-        var lastSmsAt = System.currentTimeMillis()
+        val policy = LiveUpdatePolicy(
+            minGapMillis = 60_000L,
+            maxGapMillis = settings.locationUpdateMinutes * 60_000L,
+            moveMeters = 100.0,
+        )
+        var lastSent: GeoPoint? = initial
+        var lastSentAt = System.currentTimeMillis()
         trackingJob = lifecycleScope.launch(errorHandler) {
-            container.location.updates(intervalMillis = 30_000L).collect { point ->
+            container.location.updates(intervalMillis = 15_000L).collect { point ->
                 container.settings.saveLastLocation(point)
                 SosStateHolder.update { s -> if (s is SosState.Active) s.copy(lastLocationLink = point.toMapsLink()) else s }
                 val now = System.currentTimeMillis()
-                if (now - lastSmsAt >= intervalMs) {
-                    lastSmsAt = now
+                if (policy.shouldSend(lastSent, lastSentAt, point, now)) {
+                    lastSent = point
+                    lastSentAt = now
                     val report = container.sosEngine.sendLocationUpdate(point)
                     SosStateHolder.update { s -> if (s is SosState.Active) s.copy(smsSent = s.smsSent + report.sent) else s }
+                    updateNotification(
+                        NotificationHelper.sosActive(this@SafetyService, "Live location shared ${report.sent}x: ${point.toMapsLink()}")
+                    )
                 }
             }
         }
@@ -187,6 +211,7 @@ class SafetyService : LifecycleService() {
         trackingJob?.cancel()
         trackingJob = null
         container.audioRecorder.stop()
+        siren.stop()
         if (wasActive) container.sosEngine.cancel(notifyContacts = true)
         SosStateHolder.set(SosState.Idle)
         releaseWakeLock()
@@ -252,6 +277,16 @@ class SafetyService : LifecycleService() {
         }
     }
 
+    @android.annotation.SuppressLint("WakelockTimeout")
+    private fun acquireGuardianWakeLock() {
+        if (guardianWakeLock?.isHeld == true) return
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        guardianWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SheShield:Guardian").apply {
+            setReferenceCounted(false)
+            acquire() // released when Guardian mode is turned off
+        }
+    }
+
     private fun releaseWakeLock() {
         wakeLock?.takeIf { it.isHeld }?.release()
         wakeLock = null
@@ -260,6 +295,7 @@ class SafetyService : LifecycleService() {
     override fun onDestroy() {
         stopGuardianListeners()
         trackingJob?.cancel()
+        siren.stop()
         releaseWakeLock()
         super.onDestroy()
     }
@@ -270,6 +306,8 @@ class SafetyService : LifecycleService() {
         const val ACTION_TRIGGER_SOS = "com.sheshield.sos.action.SERVICE_SOS"
         const val ACTION_CANCEL_SOS = "com.sheshield.sos.action.CANCEL_SOS"
         const val ACTION_STOP = "com.sheshield.sos.action.STOP"
+        const val ACTION_STOP_SIREN = "com.sheshield.sos.action.STOP_SIREN"
+        const val POWER_PRESSES = 3
         const val EXTRA_SOURCE = "source"
 
         /**

@@ -60,7 +60,7 @@ object NotificationHelper {
         )
 
     fun guardian(context: Context, shake: Boolean, power: Boolean): Notification {
-        val triggers = listOfNotNull("shake".takeIf { shake }, "power button x4".takeIf { power })
+        val triggers = listOfNotNull("shake".takeIf { shake }, "power button x${SafetyService.POWER_PRESSES}".takeIf { power })
             .joinToString(" / ").ifEmpty { "SOS button" }
         return NotificationCompat.Builder(context, CHANNEL_GUARDIAN)
             .setSmallIcon(R.drawable.ic_notification)
@@ -90,6 +90,7 @@ object NotificationHelper {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openAppIntent(context))
             .addAction(0, "I'M SAFE", serviceAction(context, SafetyService.ACTION_CANCEL_SOS, 3))
+            .addAction(0, "Stop siren", serviceAction(context, SafetyService.ACTION_STOP_SIREN, 4))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
 

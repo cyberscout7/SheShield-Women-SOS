@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.sheshield.sos.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +31,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sheshield.sos.BuildConfig
+import com.sheshield.sos.core.CallTarget
+import com.sheshield.sos.service.SafetyService
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import kotlin.math.roundToInt
 
 @Composable
@@ -49,10 +55,22 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
 
         Section("SOS behaviour")
         SliderRow("Countdown before sending", s.countdownSeconds, 0..10, "s") { v -> viewModel.update { it.copy(countdownSeconds = v) } }
-        SwitchRow("Auto-call emergency number", s.autoCall112) { v -> viewModel.update { it.copy(autoCall112 = v) } }
+        SwitchRow("Auto-call during SOS", s.autoCall112) { v -> viewModel.update { it.copy(autoCall112 = v) } }
+        Text("Who to call", style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CallTarget.entries.forEach { target ->
+                FilterChip(
+                    selected = s.callTarget == target,
+                    onClick = { viewModel.update { it.copy(callTarget = target) } },
+                    label = { Text(if (target == CallTarget.PRIMARY_CONTACT) "Primary contact" else "Emergency number") },
+                )
+            }
+        }
         SettingField(s.emergencyNumber, "Emergency number", keyboardType = KeyboardType.Phone) { v ->
             viewModel.update { it.copy(emergencyNumber = v.filter(Char::isDigit).take(12).ifEmpty { "112" }) }
         }
+        SwitchRow("Loud siren + vibration on SOS", s.sirenEnabled) { v -> viewModel.update { it.copy(sirenEnabled = v) } }
+        SliderRow("Siren length", s.sirenSeconds, 10..120, "s", steps = 10) { v -> viewModel.update { it.copy(sirenSeconds = v) } }
         SwitchRow("Record audio evidence", s.recordAudio) { v -> viewModel.update { it.copy(recordAudio = v) } }
         SliderRow("Audio clip length", s.audioSeconds, 10..120, "s", steps = 10) { v -> viewModel.update { it.copy(audioSeconds = v) } }
         SliderRow("Live location SMS every", s.locationUpdateMinutes, 1..15, " min") { v -> viewModel.update { it.copy(locationUpdateMinutes = v) } }
@@ -61,7 +79,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         SwitchRow("Shake phone to send SOS", s.shakeEnabled) { v -> viewModel.update { it.copy(shakeEnabled = v) } }
         Text("Shake sensitivity: ${"%.1f".format(s.shakeSensitivity)} g (lower = more sensitive)", style = MaterialTheme.typography.bodySmall)
         Slider(value = s.shakeSensitivity, onValueChange = { v -> viewModel.update { it.copy(shakeSensitivity = v) } }, valueRange = 1.8f..4.0f)
-        SwitchRow("Press power button 4 times", s.powerButtonEnabled) { v -> viewModel.update { it.copy(powerButtonEnabled = v) } }
+        SwitchRow("Press power button ${SafetyService.POWER_PRESSES} times", s.powerButtonEnabled) { v -> viewModel.update { it.copy(powerButtonEnabled = v) } }
         SwitchRow("Press volume-down 4 times (app open)", s.volumeKeyEnabled) { v -> viewModel.update { it.copy(volumeKeyEnabled = v) } }
         Text("Re-toggle Guardian mode on Home after changing triggers.", style = MaterialTheme.typography.bodySmall)
 
