@@ -333,8 +333,8 @@ Firebase backend with a web dashboard for live tracking · nearby police station
 
 ## 👥 Developed by
 
-| Name | Roll No. |
-|---|---|
-| **Abinash Nanda** ([@cyberscout7](https://github.com/cyberscout7)) | 2301020439 |
-| **Susanta Mallick** | 2301020323 |
-| **Pratik Priyadarshi** | 2301020547 |
+| Name | Roll No. | Branch |
+|---|---|---|
+| **Abinash Nanda** ([@cyberscout7](https://github.com/cyberscout7)) | 2301020439 | B.Tech CSE Cyber Security |
+| **Susanta Mallick** | 2301020323 | B.Tech CSE AIML |
+| **Pratik Priyadarshi** | 2301020547 | B.Tech CSIT |
