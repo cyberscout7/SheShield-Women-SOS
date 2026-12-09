@@ -93,7 +93,11 @@ flowchart LR
 
 Real screenshots from the app running on an Android 14 emulator (captured automatically by `.github/workflows/screenshots.yml`).
 
-SCREENSHOT_TABLE
+| Welcome | Safety setup | Home + Guardian | SOS countdown |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/welcome.png" width="200"/> | <img src="docs/screenshots/safety_setup.png" width="200"/> | <img src="docs/screenshots/home.png" width="200"/> | <img src="docs/screenshots/sos_countdown.png" width="200"/> |
+| **Settings** | **Contacts** | **Helplines** | **History + live SOS** |
+| <img src="docs/screenshots/settings.png" width="200"/> | <img src="docs/screenshots/contacts.png" width="200"/> | <img src="docs/screenshots/helplines.png" width="200"/> | <img src="docs/screenshots/history.png" width="200"/> |
 
 ---
 
