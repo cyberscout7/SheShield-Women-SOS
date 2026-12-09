@@ -17,8 +17,8 @@ interface ContactDao {
     @Query("SELECT * FROM contacts ORDER BY isPrimary DESC")
     suspend fun getAll(): List<ContactEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(contact: ContactEntity): Long
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(contact: ContactEntity): Long
 
     @Update
     suspend fun update(contact: ContactEntity)
@@ -28,6 +28,9 @@ interface ContactDao {
 
     @Query("UPDATE contacts SET isPrimary = (id = :id)")
     suspend fun setPrimary(id: Long)
+
+    @Query("SELECT COUNT(*) FROM contacts WHERE phone = :phone")
+    suspend fun countWithPhone(phone: String): Int
 
     @Query("SELECT COUNT(*) FROM contacts")
     suspend fun count(): Int

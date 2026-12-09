@@ -12,6 +12,7 @@ import com.sheshield.sos.location.LocationTracker
 import com.sheshield.sos.sos.AudioRecorder
 import com.sheshield.sos.sos.EmergencyCaller
 import com.sheshield.sos.sos.EvidenceCamera
+import com.sheshield.sos.sos.SimSelector
 import com.sheshield.sos.sos.SirenPlayer
 import com.sheshield.sos.sos.SmsSender
 import com.sheshield.sos.sos.SosEngine
@@ -31,10 +32,12 @@ class AppContainer(context: Context) {
     val history by lazy { HistoryRepository(database.sosEventDao()) }
     val remote by lazy { RemoteRepository(NetworkModule.alertApi, NetworkModule.geocodeApi) }
     val location by lazy { LocationTracker(app) }
-    val sms by lazy { SmsSender(app) }
-    val caller by lazy { EmergencyCaller(app) }
+    val sims by lazy { SimSelector(app) }
+    val sms by lazy { SmsSender(app, sims) }
+    val caller by lazy { EmergencyCaller(app, sims) }
     val audioRecorder by lazy { AudioRecorder(app) }
     val siren by lazy { SirenPlayer(app) }
+    val phoneBook by lazy { com.sheshield.sos.data.PhoneBookReader(app) }
     val evidenceCamera by lazy { EvidenceCamera(app) }
 
     val sosEngine by lazy { SosEngine(app, contacts, history, settings, location, sms, caller) }

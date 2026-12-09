@@ -3,6 +3,7 @@ package com.sheshield.sos.ui.contacts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sheshield.sos.core.Outcome
+import com.sheshield.sos.core.PhoneBookEntry
 import com.sheshield.sos.data.local.ContactEntity
 import com.sheshield.sos.data.repository.ContactRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +14,29 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Depends only on the [ContactRepository] interface -> unit-tested with a fake. */
-class ContactsViewModel(private val repository: ContactRepository) : ViewModel() {
+class ContactsViewModel(
+    private val repository: ContactRepository,
+    private val phoneBookLoader: suspend () -> List<PhoneBookEntry> = { emptyList() },
+) : ViewModel() {
+
+    /** null = picker closed; empty list while loading. */
+    private val _phoneBook = MutableStateFlow<List<PhoneBookEntry>?>(null)
+    val phoneBook: StateFlow<List<PhoneBookEntry>?> = _phoneBook.asStateFlow()
+
+    private val _loadingPhoneBook = MutableStateFlow(false)
+    val loadingPhoneBook: StateFlow<Boolean> = _loadingPhoneBook.asStateFlow()
+
+    fun openPhoneBook() = viewModelScope.launch {
+        _phoneBook.value = emptyList()
+        _loadingPhoneBook.value = true
+        _phoneBook.value = phoneBookLoader()
+        _loadingPhoneBook.value = false
+    }
+
+    fun closePhoneBook() { _phoneBook.value = null }
+
+    fun addFromPhoneBook(entry: PhoneBookEntry) = add(entry.name, entry.phone, "")
+
 
     val contacts: StateFlow<List<ContactEntity>> = repository.contacts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

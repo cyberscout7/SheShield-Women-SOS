@@ -44,10 +44,15 @@ class SosEngine(
 
     suspend fun trigger(source: TriggerSource, placeCall: Boolean = true): SosResult {
         val s = settings.current()
+        sms.simChoice = s.simChoice
         val numbers = contacts.all().map { it.phone }
 
-        // 1. Location: fresh fix (8s max) -> otherwise last saved one.
-        val point = location.currentLocation(timeoutMillis = 8_000) ?: settings.currentLastLocation()
+        // 1. Location - speed first: a fix from the last 2 min is used instantly;
+        //    otherwise wait at most 5 s for GPS, then fall back to the last saved point.
+        //    Live tracking sends a precise update moments later anyway.
+        val point = location.recentLocation(maxAgeMillis = 120_000)
+            ?: location.currentLocation(timeoutMillis = 5_000)
+            ?: settings.currentLastLocation()
         point?.let { settings.saveLastLocation(it) }
 
         // 2. Log the event first so nothing is lost even if a later step crashes.
@@ -66,7 +71,7 @@ class SosEngine(
 
         // 4. Auto-call: primary emergency contact (default) or 112.
         val numberToCall = CallTargetResolver.resolve(s.callTarget, numbers, s.emergencyNumber)
-        val called = placeCall && s.autoCall112 && caller.call(numberToCall)
+        val called = placeCall && s.autoCall112 && caller.call(numberToCall, s.simChoice)
 
         history.get(eventId)?.let {
             history.update(it.copy(smsSent = report.sent, smsFailed = report.failed, called = called))

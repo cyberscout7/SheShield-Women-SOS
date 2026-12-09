@@ -1,26 +1,27 @@
 package com.sheshield.sos.ui.contacts
 
-import android.app.Activity
-import android.content.Intent
-import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -43,7 +44,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sheshield.sos.core.PhoneBookDedup
+import com.sheshield.sos.core.PhoneBookEntry
+import com.sheshield.sos.core.hasPermission
 import com.sheshield.sos.core.isValidPhone
+import com.sheshield.sos.data.PhoneBookReader
 import com.sheshield.sos.data.local.ContactEntity
 import com.sheshield.sos.ui.theme.WarnAmber
 
@@ -61,23 +66,16 @@ fun ContactsScreen(viewModel: ContactsViewModel, showMessage: (String) -> Unit) 
         message?.let { showMessage(it); viewModel.messageShown() }
     }
 
-    // Phone-book picker: ACTION_PICK on Phone.CONTENT_URI grants temporary read access
-    // to the chosen row only, so READ_CONTACTS permission is NOT required.
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.data
-        if (result.resultCode == Activity.RESULT_OK && uri != null) {
-            context.contentResolver.query(
-                uri,
-                arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
-                null, null, null,
-            )?.use { c ->
-                if (c.moveToFirst()) {
-                    prefillName = c.getString(0).orEmpty()
-                    prefillPhone = c.getString(1).orEmpty()
-                    showDialog = true
-                }
-            }
-        }
+    // In-app phone-book picker: duplicates from Google / SIM / WhatsApp accounts are
+    // merged, and READ_CONTACTS is asked only when the user taps "From phone".
+    val phoneBook by viewModel.phoneBook.collectAsStateWithLifecycle()
+    val loadingBook by viewModel.loadingPhoneBook.collectAsStateWithLifecycle()
+    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.openPhoneBook() else showMessage("Allow contacts access to pick from your phone book")
+    }
+    val openPicker: () -> Unit = {
+        if (context.hasPermission(PhoneBookReader.PERMISSION)) viewModel.openPhoneBook()
+        else contactsPermission.launch(PhoneBookReader.PERMISSION)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -98,9 +96,7 @@ fun ContactsScreen(viewModel: ContactsViewModel, showMessage: (String) -> Unit) 
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ExtendedFloatingActionButton(
-                onClick = {
-                    picker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI))
-                },
+                onClick = openPicker,
                 icon = { Icon(Icons.Filled.Person, null) },
                 text = { Text("From phone") },
             )
@@ -110,6 +106,16 @@ fun ContactsScreen(viewModel: ContactsViewModel, showMessage: (String) -> Unit) 
                 text = { Text("Add") },
             )
         }
+    }
+
+    phoneBook?.let { book ->
+        PhoneBookDialog(
+            entries = book,
+            loading = loadingBook,
+            savedPhones = contacts.map { it.phone }.toSet(),
+            onPick = { viewModel.addFromPhoneBook(it) },
+            onDismiss = viewModel::closePhoneBook,
+        )
     }
 
     if (showDialog) {
@@ -172,5 +178,51 @@ private fun AddContactDialog(
         },
         confirmButton = { TextButton(onClick = { onSave(name, phone, relation) }, enabled = name.isNotBlank() && !phoneError && phone.isNotBlank()) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun PhoneBookDialog(
+    entries: List<PhoneBookEntry>,
+    loading: Boolean,
+    savedPhones: Set<String>,
+    onPick: (PhoneBookEntry) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val filtered = remember(entries, query) { PhoneBookDedup.search(entries, query) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Pick from phone book") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    query, { query = it },
+                    placeholder = { Text("Search name or number") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (loading) {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else if (filtered.isEmpty()) {
+                    Text("No contacts found", Modifier.padding(16.dp))
+                }
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(filtered, key = { it.phone }) { entry ->
+                        val saved = entry.phone in savedPhones
+                        ListItem(
+                            headlineContent = { Text(entry.name) },
+                            supportingContent = { Text(entry.phone) },
+                            trailingContent = {
+                                if (saved) Icon(Icons.Filled.Check, "Already added", tint = MaterialTheme.colorScheme.primary)
+                                else TextButton(onClick = { onPick(entry) }) { Text("Add") }
+                            },
+                            modifier = Modifier.clickable(enabled = !saved) { onPick(entry) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
     )
 }

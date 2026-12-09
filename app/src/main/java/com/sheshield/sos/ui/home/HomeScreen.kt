@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Place
@@ -277,9 +278,16 @@ private fun ActivePanel(s: SosState.Active, onSafe: () -> Unit, onStopSiren: () 
             Icon(Icons.Filled.Warning, null, tint = Color.White, modifier = Modifier.size(48.dp))
             Text("SOS ACTIVE", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
             Text("Since ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(s.startedAt))} · ${s.source.label}", color = Color.White)
-            Text("SMS delivered: ${s.smsSent}" + if (s.smsFailed > 0) "  (failed: ${s.smsFailed})" else "", color = Color.White)
-            Text(s.lastLocationLink ?: "Waiting for GPS fix...", color = Color.White, style = MaterialTheme.typography.bodySmall)
-            if (s.recording) Text("● Recording audio evidence", color = Color.White)
+            Spacer(Modifier.height(8.dp))
+            // Clear step-by-step feedback so she knows help is on the way.
+            Column(Modifier.fillMaxWidth()) {
+                StatusStep(s.alertsSent, if (s.alertsSent) "SMS sent to ${s.smsSent} contact(s)" + (if (s.smsFailed > 0) " (${s.smsFailed} failed)" else "") else "Sending SMS to your contacts...")
+                StatusStep(s.lastLocationLink != null, if (s.lastLocationLink != null) "Live location is being shared" else "Finding your location...")
+                if (s.alertsSent) StatusStep(s.calledNumber != null, s.calledNumber?.let { "Calling $it" } ?: "Auto-call off or not allowed")
+                if (s.recording) StatusStep(true, "Recording audio evidence")
+                if (s.evidenceFiles > 0) StatusStep(true, "${s.evidenceFiles} photo/video evidence saved")
+                if (s.sirenOn) StatusStep(true, "Siren is sounding")
+            }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(onClick = onShare, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
@@ -287,8 +295,18 @@ private fun ActivePanel(s: SosState.Active, onSafe: () -> Unit, onStopSiren: () 
                 }
                 Button(onClick = onSafe, colors = ButtonDefaults.buttonColors(containerColor = SafeGreen)) { Text("I'M SAFE") }
             }
-            TextButton(onClick = onStopSiren) { Text("Stop siren", color = Color.White) }
+            if (s.sirenOn) TextButton(onClick = onStopSiren) { Text("Stop siren", color = Color.White) }
         }
+    }
+}
+
+@Composable
+private fun StatusStep(done: Boolean, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+        if (done) Icon(Icons.Filled.CheckCircle, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        else CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = Color.White, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

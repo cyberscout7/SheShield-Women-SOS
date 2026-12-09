@@ -95,7 +95,10 @@ class SafetyService : LifecycleService() {
                     triggerSos(source)
                 }
                 ACTION_CANCEL_SOS -> cancelSos()
-                ACTION_STOP_SIREN -> siren.stop()
+                ACTION_STOP_SIREN -> {
+                    siren.stop()
+                    SosStateHolder.update { s -> if (s is SosState.Active) s.copy(sirenOn = false) else s }
+                }
                 ACTION_STOP -> if (isSosActive()) stopGuardianListeners() else stopEverything()
                 else -> {
                     if (settings.guardianEnabled) startGuardian()
@@ -154,7 +157,7 @@ class SafetyService : LifecycleService() {
         acquireWakeLock()
         if (settings.sirenEnabled) siren.start(settings.sirenSeconds)
         val startedAt = System.currentTimeMillis()
-        SosStateHolder.set(SosState.Active(source, startedAt, 0, 0, null, recording = false))
+        SosStateHolder.set(SosState.Active(source, startedAt, 0, 0, null, recording = false, sirenOn = siren.isPlaying))
         updateNotification(NotificationHelper.sosActive(this, "Getting your location and alerting contacts..."))
 
         lifecycleScope.launch(errorHandler) {
@@ -170,7 +173,12 @@ class SafetyService : LifecycleService() {
                 } != null
             }
 
-            SosStateHolder.set(SosState.Active(source, startedAt, result.smsSent, result.smsFailed, link, recording))
+            SosStateHolder.set(
+                SosState.Active(
+                    source, startedAt, result.smsSent, result.smsFailed, link, recording,
+                    calledNumber = result.calledNumber, sirenOn = siren.isPlaying, alertsSent = true,
+                )
+            )
             if (settings.captureEvidence) captureEvidence(result.eventId)
             val text = buildString {
                 append(if (result.noContacts) "No contacts saved! " else "SMS sent to ${result.smsSent} contact(s). ")
@@ -188,6 +196,7 @@ class SafetyService : LifecycleService() {
             val files = container.evidenceCamera.capture(this@SafetyService, settings.videoSeconds)
             if (files.isEmpty()) return@launch
             container.history.setMedia(eventId, files.map { it.absolutePath })
+            SosStateHolder.update { s -> if (s is SosState.Active) s.copy(evidenceFiles = files.size) else s }
             EvidenceUploadWorker.enqueue(this@SafetyService, eventId)
             NotificationHelper.evidenceReady(this@SafetyService, files)
         }

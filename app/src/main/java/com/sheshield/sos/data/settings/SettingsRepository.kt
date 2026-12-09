@@ -23,7 +23,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 data class UserSettings(
     val userName: String = "",
     val messageTemplate: String = SosMessageBuilder.DEFAULT_TEMPLATE,
-    val countdownSeconds: Int = 5,
+    val countdownSeconds: Int = 3,
     val autoCall112: Boolean = true,
     val emergencyNumber: String = "112",
     /** Who the automatic SOS call goes to. */
@@ -31,6 +31,8 @@ data class UserSettings(
     val sirenEnabled: Boolean = true,
     val sirenSeconds: Int = 60,
     val captureEvidence: Boolean = true,
+    /** 0 = auto, 1 = SIM 1, 2 = SIM 2 */
+    val simChoice: Int = 0,
     val videoSeconds: Int = 15,
     val recordAudio: Boolean = true,
     val audioSeconds: Int = 30,
@@ -59,6 +61,7 @@ class SettingsRepository(private val context: Context) {
         val SIREN = booleanPreferencesKey("siren")
         val SIREN_SECONDS = intPreferencesKey("siren_seconds")
         val CAPTURE = booleanPreferencesKey("capture_evidence")
+        val SIM = intPreferencesKey("sim_choice")
         val VIDEO_SECONDS = intPreferencesKey("video_seconds")
         val RECORD_AUDIO = booleanPreferencesKey("record_audio")
         val AUDIO_SECONDS = intPreferencesKey("audio_seconds")
@@ -92,6 +95,7 @@ class SettingsRepository(private val context: Context) {
             sirenEnabled = p[Keys.SIREN] ?: d.sirenEnabled,
             sirenSeconds = p[Keys.SIREN_SECONDS] ?: d.sirenSeconds,
             captureEvidence = p[Keys.CAPTURE] ?: d.captureEvidence,
+            simChoice = p[Keys.SIM] ?: d.simChoice,
             videoSeconds = p[Keys.VIDEO_SECONDS] ?: d.videoSeconds,
             recordAudio = p[Keys.RECORD_AUDIO] ?: d.recordAudio,
             audioSeconds = p[Keys.AUDIO_SECONDS] ?: d.audioSeconds,
@@ -133,6 +137,7 @@ class SettingsRepository(private val context: Context) {
             p[Keys.SIREN] = s.sirenEnabled
             p[Keys.SIREN_SECONDS] = s.sirenSeconds.coerceIn(10, 300)
             p[Keys.CAPTURE] = s.captureEvidence
+            p[Keys.SIM] = s.simChoice.coerceIn(0, 2)
             p[Keys.VIDEO_SECONDS] = s.videoSeconds.coerceIn(0, 60)
             p[Keys.RECORD_AUDIO] = s.recordAudio
             p[Keys.AUDIO_SECONDS] = s.audioSeconds.coerceIn(10, 300)

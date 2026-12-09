@@ -30,16 +30,16 @@ It is built as a **Wipro fresher / CoE "Android with Kotlin" capstone**. Every s
 | Generic women-safety apps on Play Store | Fake call, widgets, emergency contacts | **Fake incoming call** (scheduled, rings on the lock screen), **home-screen SOS widget**, **launcher shortcuts**, Room-backed **contacts** |
 
 ### Full feature list
-1. **SOS button** with a cancellable countdown (0–10 s, configurable) to prevent accidental alerts. Pulsing custom Compose button.
+1. **SOS button** with a short cancellable countdown (3 s by default, 0–10 s configurable). The first SMS goes out within seconds: a GPS fix from the last 2 minutes is used instantly, otherwise the app waits at most 5 s. The SOS screen shows a live checklist (SMS sent, location shared, calling, recording, evidence, siren). to prevent accidental alerts. Pulsing custom Compose button.
 2. **6 ways to trigger SOS:** button · **shake** · **power button ×3** · **volume-down ×4** (app open) · **home-screen widget** · **launcher shortcut** (long-press the icon).
 3. **SMS to every saved contact** with a Google Maps link, accuracy, time and battery %. Messages are ASCII-only, so the link fits in the first 160-character segment.
-4. **Auto-call your primary emergency contact** (or 112, selectable) through `TelecomManager.placeCall`, which also works from a background service.
+4. **Auto-call your primary emergency contact** (or 112, selectable). On **dual-SIM** phones the call and SMS always use a fixed SIM (Auto / SIM 1 / SIM 2 in Settings), so the "Which SIM?" dialog never slows the call down. This needs `READ_PHONE_STATE`. The call is placed through `TelecomManager.placeCall`, which also works from a background service.
 5. **Photo + video evidence:** during an SOS, CameraX silently takes a photo with the back camera and one with the front camera, then records a short video (15 s by default, no sound because the mic is already recording audio). Files are stored in SOS History. They're **uploaded automatically** (multipart Retrofit + WorkManager) to the alert server once the phone is online, and a notification lets you **send them to contacts in one tap** via WhatsApp, MMS or email.
    > Why not inside the SMS? Plain SMS only carries text. Sending MMS silently needs the app to be the default SMS app, and WhatsApp has no API to send without a tap. So the SMS carries the live-location link, while photos and video go to the server automatically and to contacts through the one-tap share.
 5b. **Audio evidence:** an AAC clip (10–120 s) is saved privately and can be played back from History.
 6. **Live location tracking:** a foreground service streams GPS and sends an **SMS update every N minutes** to ALL emergency contacts: a new SMS whenever she moves 100 m+ (max once a minute) plus a heartbeat every N minutes, until "I'm safe". "I'm safe" sends an all-clear SMS.
 7. **Offline-first:** SMS and GPS need no internet. The server alert is queued in **WorkManager** and sent when the network returns.
-8. **Emergency contacts** (Room). Add manually or **pick from the phone book (no READ_CONTACTS permission needed)**. Indian number validation and normalisation, a primary contact (★), and a limit of 10.
+8. **Emergency contacts** (Room). Add them manually or pick from a **searchable in-app phone book**. Duplicates are merged: the same person synced from Google, the SIM and WhatsApp appears once. The same number can't be saved twice. Indian number validation and normalisation, a primary contact (★), and a limit of 10.
 9. **Helplines:** 112, 100, **1091**, **181**, NCW 7827170170, 108, 101, 1930 (cyber crime), 1098, 14567. One tap opens the dialer.
 10. **Fake call:** schedule a realistic incoming call (5 s to 5 min). It uses a full-screen notification so it rings even on the lock screen.
 11. **Safe Journey:** set your destination and ETA. You get a reminder 5 min before the deadline, then an automatic SOS if you don't check in.
@@ -82,7 +82,7 @@ Devices **without Google Play services** (Huawei, AOSP) fall back from the Fused
 | 7 | **Retrofit + JSON** | `data/remote/Apis.kt` (`@POST @Url` + `@Body`, `@GET @Query`), `data/remote/dto/Dtos.kt` (`@SerializedName`), interceptors |
 | 8 | **Jetpack Compose**: state, layouts, components, Navigation, ViewModel, StateFlow | `ui/navigation/AppNavHost.kt` (NavHost, bottom bar, nested routes), `ui/components/SosButton.kt` (custom composable, Canvas, infinite animation), `collectAsStateWithLifecycle`, `rememberSaveable`, `LaunchedEffect`, `DisposableEffect` |
 | 9 | Manifest configuration | `AndroidManifest.xml`: permissions, `uses-feature required=false`, FGS types + `specialUse` property, `<queries>`, widget, shortcuts, `showWhenLocked`, WorkManager initializer removal |
-| 10 | **JUnit** | `app/src/test/…`: **46 tests** covering phone validation, SMS text, power/volume/shake gesture detection, the per-API permission matrix, `Outcome`, and the contacts repository + ViewModel using a fake DAO and `Dispatchers.setMain` |
+| 10 | **JUnit** | `app/src/test/…`: **50 tests** covering phone validation, SMS text, power/volume/shake gesture detection, the per-API permission matrix, `Outcome`, and the contacts repository + ViewModel using a fake DAO and `Dispatchers.setMain` |
 | 11 | **LeakCanary** / Profiler | `debugImplementation(libs.leakcanary)`. Install the debug APK and LeakCanary watches automatically. When it finds a leak it shows a notification; tap it to see the leak trace. Its separate "Leaks" launcher icon is turned off in `app/src/debug/res/values/leakcanary.xml`, because that icon is part of the SheShield app and uninstalling it removes SheShield too. Leak-safe choices: `AppContainer` holds only the application context, the `MediaPlayer` is released in `DisposableEffect`, and receivers and sensors are unregistered in `onDestroy` |
 
 ---
@@ -129,8 +129,9 @@ After that, `SafetyService` records audio and sends live-location SMS updates un
 
 ### Command line
 ```bash
-./gradlew testDebugUnitTest     # run the 46 JUnit tests
-./gradlew assembleDebug         # → app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest     # run the 50 JUnit tests
+./gradlew assembleRelease       # → app/build/outputs/apk/release/app-release.apk (R8-optimised, smoothest)
+./gradlew assembleDebug         # → debug APK with LeakCanary (slower, for development)
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -138,11 +139,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 Every push runs `.github/workflows/android.yml`: unit tests, then the debug and release APKs. Download them from the run's **Artifacts** section (`SheShield-apk`).
 
 ### First-run checklist
-1. Allow the permissions (location, SMS, phone, microphone, and notifications on Android 13+).
-2. Enter your name on the welcome dialog.
-3. **Contacts → Add** at least one trusted number.
-4. Turn on **Guardian mode** on Home to use shake / power-button SOS.
-5. Optional: long-press the home screen, open **Widgets → SheShield SOS**, and add the widget.
+1. On the one-screen setup, enter your name and your first trusted contact, then tap **Save & allow permissions**.
+2. Add more contacts under **Contacts** if you want (up to 10).
+3. Turn on **Guardian mode** on Home to use shake / power-button SOS.
+4. Optional: long-press the home screen, open **Widgets → SheShield SOS**, and add the widget.
 
 ### Testing safely
 - Set **Settings → Emergency number** to a friend's number, or turn off **Auto-call**, while testing. **Don't call 112 for tests.**

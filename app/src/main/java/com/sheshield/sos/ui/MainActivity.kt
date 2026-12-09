@@ -40,7 +40,8 @@ class MainActivity : ComponentActivity() {
 
         refreshPermissions()
         if (savedInstanceState == null) {
-            if (missingPermissions.value.isNotEmpty()) requestPermissions()
+            // Permissions are requested from the setup screen / Home card, with context
+            // shown first, instead of a cold system dialog at launch.
             handleIntent(intent)
             sosViewModel.restoreGuardian()
         }

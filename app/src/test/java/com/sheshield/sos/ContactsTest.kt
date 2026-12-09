@@ -26,11 +26,13 @@ private class FakeContactDao : ContactDao {
 
     override fun observeAll(): Flow<List<ContactEntity>> = table
     override suspend fun getAll() = table.value
-    override suspend fun upsert(contact: ContactEntity): Long {
+    override suspend fun insert(contact: ContactEntity): Long {
+        check(table.value.none { it.phone == contact.phone }) { "UNIQUE constraint failed" }
         val withId = contact.copy(id = nextId++)
-        table.value = table.value.filterNot { it.phone == contact.phone } + withId
+        table.value = table.value + withId
         return withId.id
     }
+    override suspend fun countWithPhone(phone: String) = table.value.count { it.phone == phone }
     override suspend fun update(contact: ContactEntity) {
         table.value = table.value.map { if (it.id == contact.id) contact else it }
     }
@@ -69,6 +71,13 @@ class ContactsTest {
         val result = repo.add("Mom", "12345", "")
         assertEquals("Enter a valid mobile number", (result as Outcome.Failure).reason)
         assertTrue(dao.table.value.isEmpty())
+    }
+
+    @Test fun `same number in another format is rejected as duplicate`() = runTest {
+        repo.add("Mom", "9876543210", "")
+        val result = repo.add("Mummy", "+91 98765-43210", "")
+        assertTrue((result as Outcome.Failure).reason.contains("already"))
+        assertEquals(1, dao.table.value.size)
     }
 
     @Test fun `blank name is rejected`() = runTest {

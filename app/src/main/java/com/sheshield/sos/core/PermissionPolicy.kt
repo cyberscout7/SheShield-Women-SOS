@@ -17,6 +17,7 @@ object PermissionPolicy {
     const val COARSE_LOCATION = "android.permission.ACCESS_COARSE_LOCATION"
     const val SEND_SMS = "android.permission.SEND_SMS"
     const val CALL_PHONE = "android.permission.CALL_PHONE"
+    const val READ_PHONE_STATE = "android.permission.READ_PHONE_STATE"
     const val RECORD_AUDIO = "android.permission.RECORD_AUDIO"
     const val CAMERA = "android.permission.CAMERA"
     const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
@@ -28,7 +29,8 @@ object PermissionPolicy {
         add(PermissionInfo(FINE_LOCATION, "Precise location", "Put your exact location in SOS messages", critical = true))
         add(PermissionInfo(COARSE_LOCATION, "Approximate location", "Fallback location when GPS is weak", critical = true))
         add(PermissionInfo(SEND_SMS, "Send SMS", "Alert contacts even without internet", critical = true))
-        add(PermissionInfo(CALL_PHONE, "Phone calls", "Auto-dial 112 during an SOS", critical = false))
+        add(PermissionInfo(CALL_PHONE, "Phone calls", "Auto-call your contact during an SOS", critical = false))
+        add(PermissionInfo(READ_PHONE_STATE, "SIM selection", "Call instantly on dual-SIM phones (no SIM chooser)", critical = false))
         add(PermissionInfo(RECORD_AUDIO, "Microphone", "Record audio evidence during an SOS", critical = false))
         add(PermissionInfo(CAMERA, "Camera", "Capture photo and video evidence during an SOS", critical = false))
         if (sdkInt >= 33) {

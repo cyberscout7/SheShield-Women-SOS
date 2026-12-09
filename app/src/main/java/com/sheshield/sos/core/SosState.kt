@@ -27,6 +27,10 @@ sealed interface SosState {
         val smsFailed: Int,
         val lastLocationLink: String?,
         val recording: Boolean,
+        val calledNumber: String? = null,
+        val sirenOn: Boolean = false,
+        val evidenceFiles: Int = 0,
+        val alertsSent: Boolean = false,
     ) : SosState
     data class Error(val message: String) : SosState
 }

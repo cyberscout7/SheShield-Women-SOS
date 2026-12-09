@@ -1,6 +1,14 @@
 package com.sheshield.sos.ui.navigation
 
 import androidx.compose.foundation.layout.Column
+import com.sheshield.sos.core.isValidPhone
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -133,7 +141,7 @@ fun AppNavHost(
         }
     }
 
-    OnboardingDialog(sosViewModel)
+    OnboardingDialog(sosViewModel, onGrantPermissions)
 }
 
 /**
@@ -157,24 +165,47 @@ private fun NavHostController.navigateToTab(screen: Screen) {
 }
 
 @Composable
-private fun OnboardingDialog(viewModel: SosViewModel) {
+private fun OnboardingDialog(viewModel: SosViewModel, onGrantPermissions: () -> Unit) {
     val needed by viewModel.onboardingNeeded.collectAsStateWithLifecycle()
     if (!needed) return
 
     var name by rememberSaveable { mutableStateOf("") }
+    var contactName by rememberSaveable { mutableStateOf("") }
+    var contactPhone by rememberSaveable { mutableStateOf("") }
+    val phoneError = contactPhone.isNotBlank() && !contactPhone.isValidPhone()
+
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("Welcome to SheShield") },
+        title = { Text("Set up SheShield in 30 seconds") },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "In an emergency SheShield sends an SMS with your live location to your trusted contacts, " +
-                        "calls 112, records audio and keeps sharing your location until you're safe. " +
-                        "SMS works even without internet.\n"
+                    "In danger? Tap SOS, shake the phone or press power 3 times. Your contacts get your live " +
+                        "location by SMS (works without internet), they get a call, and a siren sounds.",
+                    style = MaterialTheme.typography.bodyMedium,
                 )
-                OutlinedTextField(name, { name = it }, label = { Text("Your name") }, singleLine = true)
+                OutlinedTextField(name, { name = it }, label = { Text("Your name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Your first trusted contact", style = MaterialTheme.typography.labelLarge)
+                OutlinedTextField(contactName, { contactName = it }, label = { Text("Contact name (e.g. Mom)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    contactPhone, { contactPhone = it },
+                    label = { Text("Mobile number") },
+                    isError = phoneError,
+                    supportingText = { if (phoneError) Text("Enter a valid 10-digit mobile number") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         },
-        confirmButton = { TextButton(onClick = { viewModel.completeOnboarding(name) }) { Text("Get started") } },
+        confirmButton = {
+            Button(
+                onClick = {
+                    viewModel.completeOnboarding(name, contactName, contactPhone)
+                    onGrantPermissions()
+                },
+                enabled = !phoneError,
+            ) { Text("Save & allow permissions") }
+        },
     )
 }

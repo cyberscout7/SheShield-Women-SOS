@@ -12,7 +12,7 @@ import com.sheshield.sos.ui.settings.SettingsViewModel
 
 /** Constructor injection for ViewModels without a DI framework. */
 fun appViewModelFactory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
-    initializer { ContactsViewModel(container.contacts) }
+    initializer { ContactsViewModel(container.contacts) { container.phoneBook.load() } }
     initializer { HistoryViewModel(container.history) }
     initializer {
         SettingsViewModel(container.settings) {

@@ -36,12 +36,14 @@ class RoomContactRepository(private val dao: ContactDao) : ContactRepository {
     override suspend fun add(name: String, phone: String, relation: String): Outcome<Long> {
         if (name.isBlank()) return Outcome.Failure("Name is required")
         if (!PhoneValidator.isValid(phone)) return Outcome.Failure("Enter a valid mobile number")
+        val normalized = PhoneValidator.normalize(phone)
+        if (dao.countWithPhone(normalized) > 0) return Outcome.Failure("${name.trim()} is already in your emergency contacts")
         if (dao.count() >= MAX_CONTACTS) return Outcome.Failure("You can save up to $MAX_CONTACTS contacts")
         return outcomeOf {
-            dao.upsert(
+            dao.insert(
                 ContactEntity(
                     name = name.trim(),
-                    phone = PhoneValidator.normalize(phone),
+                    phone = normalized,
                     relation = relation.trim(),
                     isPrimary = dao.count() == 0,
                 )

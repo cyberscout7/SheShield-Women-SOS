@@ -169,7 +169,9 @@ class SosViewModel(app: Application) : AndroidViewModel(app) {
         SafeJourneyWorker.schedule(getApplication(), deadline)
     }
 
-    fun completeOnboarding(name: String) = viewModelScope.launch {
+    /** One-screen setup: name + first trusted contact. */
+    fun completeOnboarding(name: String, contactName: String, contactPhone: String) = viewModelScope.launch {
+        if (contactPhone.isNotBlank()) container.contacts.add(contactName.ifBlank { "Emergency contact" }, contactPhone, "")
         container.settings.update { it.copy(userName = name.trim(), onboardingDone = true) }
     }
 }

@@ -69,6 +69,12 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         SettingField(s.emergencyNumber, "Emergency number", keyboardType = KeyboardType.Phone) { v ->
             viewModel.update { it.copy(emergencyNumber = v.filter(Char::isDigit).take(12).ifEmpty { "112" }) }
         }
+        Text("SIM for SOS calls and SMS (dual-SIM phones)", style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "Auto", 1 to "SIM 1", 2 to "SIM 2").forEach { (value, label) ->
+                FilterChip(selected = s.simChoice == value, onClick = { viewModel.update { it.copy(simChoice = value) } }, label = { Text(label) })
+            }
+        }
         SwitchRow("Loud siren + vibration on SOS", s.sirenEnabled) { v -> viewModel.update { it.copy(sirenEnabled = v) } }
         SliderRow("Siren length", s.sirenSeconds, 10..120, "s", steps = 10) { v -> viewModel.update { it.copy(sirenSeconds = v) } }
         SwitchRow("Capture photos + video evidence", s.captureEvidence) { v -> viewModel.update { it.copy(captureEvidence = v) } }

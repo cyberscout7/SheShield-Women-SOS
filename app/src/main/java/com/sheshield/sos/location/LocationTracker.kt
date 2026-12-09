@@ -69,6 +69,13 @@ class LocationTracker(context: Context) {
         return (fresh ?: lastKnown())?.toGeoPoint()
     }
 
+    /** Instant answer: last known fix if it is younger than [maxAgeMillis], else null. */
+    suspend fun recentLocation(maxAgeMillis: Long): GeoPoint? {
+        if (!appContext.hasLocationPermission()) return null
+        val l = lastKnown() ?: return null
+        return l.takeIf { System.currentTimeMillis() - it.time <= maxAgeMillis }?.toGeoPoint()
+    }
+
     private suspend fun lastKnown(): Location? {
         if (hasPlayServices) {
             runCatching { fused.lastLocation.await() }.getOrNull()?.let { return it }
