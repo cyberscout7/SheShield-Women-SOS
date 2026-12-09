@@ -330,9 +330,6 @@ Do one real test with a friend before you rely on it. See [Testing safely](#test
 Video evidence (CameraX) · Firebase backend with a web dashboard for live tracking · nearby police stations (Maps SDK / Places) · Wear OS SOS tile · voice keyword trigger · multi-language UI (Hindi, Telugu, Odia).
 
 ---
-*Educational project for the Wipro CoE "Android with Kotlin" track. Not affiliated with any police department or with the apps referenced above.*
-
----
 
 ## 👥 Developed by
 
