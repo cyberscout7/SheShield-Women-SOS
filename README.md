@@ -327,7 +327,7 @@ Do one real test with a friend before you rely on it. See [Testing safely](#test
 - Helpline numbers are national (India) numbers verified at the time of writing. State-specific numbers can be added in `Helplines.all`.
 
 ## 💡 Ideas for extension
-Video evidence (CameraX) · Firebase backend with a web dashboard for live tracking · nearby police stations (Maps SDK / Places) · Wear OS SOS tile · voice keyword trigger · multi-language UI (Hindi, Telugu, Odia).
+Firebase backend with a web dashboard for live tracking · nearby police stations (Maps SDK / Places) · Wear OS SOS tile · voice keyword trigger · multi-language UI (Hindi, Telugu, Odia).
 
 ---
 
