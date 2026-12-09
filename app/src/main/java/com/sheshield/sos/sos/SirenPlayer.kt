@@ -32,6 +32,40 @@ class SirenPlayer(context: Context) {
 
     val isPlaying: Boolean get() = track != null
 
+    @Volatile private var gapped = false
+
+    /**
+     * Gapped mode (used while evidence is recording): 2.4 s of siren, then 1.2 s of
+     * silence, so the recording gets clean windows of voice. Normal mode = non-stop.
+     */
+    @Synchronized
+    fun setGapped(enabled: Boolean) {
+        if (gapped == enabled) return
+        gapped = enabled
+        val t = track ?: return
+        runCatching { t.stop() }
+        t.release()
+        track = null
+        runCatching { track = newPlayingTrack() }.onFailure { Log.e("SirenPlayer", "re-arm failed", it) }
+    }
+
+    private fun newPlayingTrack(): AudioTrack {
+        val pcm = if (gapped) gappedPcm() else sirenPcm()
+        val t = buildTrack(pcm.size * 2)
+        t.write(pcm, 0, pcm.size)
+        t.setLoopPoints(0, pcm.size, -1) // loop forever until stop()
+        t.play()
+        return t
+    }
+
+    private fun gappedPcm(): ShortArray {
+        val one = sirenPcm()
+        val out = ShortArray(one.size * 3) // 2 sweeps + 1 silent slot = 3.6 s
+        one.copyInto(out, 0)
+        one.copyInto(out, one.size)
+        return out
+    }
+
     @Synchronized
     fun start(seconds: Int) {
         if (track != null) return
@@ -40,12 +74,7 @@ class SirenPlayer(context: Context) {
             runCatching {
                 audioManager.setStreamVolume(AudioManager.STREAM_ALARM, audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
             }
-            val pcm = sirenPcm()
-            val t = buildTrack(pcm.size * 2)
-            t.write(pcm, 0, pcm.size)
-            t.setLoopPoints(0, pcm.size, -1) // loop forever until stop()
-            t.play()
-            track = t
+            track = newPlayingTrack()
             vibrateContinuously()
             stopTask = scheduler.schedule({ stop() }, seconds.toLong(), TimeUnit.SECONDS)
         } catch (e: Exception) {
@@ -56,6 +85,7 @@ class SirenPlayer(context: Context) {
 
     @Synchronized
     fun stop() {
+        gapped = false
         stopTask?.cancel(false)
         stopTask = null
         track?.let { runCatching { it.stop() }; it.release() }

@@ -35,6 +35,7 @@ import com.sheshield.sos.work.EvidenceUploadWorker
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -190,9 +191,13 @@ class SafetyService : LifecycleService() {
         registerShutdownReceiver()
 
         val eventId = CompletableDeferred<Long>()
-        // Evidence starts at once, in parallel with SMS/location, BEFORE the call takes the mic.
-        if (settings.recordAudio) startAudioEvidence(eventId)
-        if (settings.captureEvidence) captureEvidence(eventId)
+        // Evidence starts at once, in parallel with SMS/location. Camera clips carry sound;
+        // the separate audio recording follows once the camera is done (one mic user at a time).
+        if (settings.captureEvidence) {
+            captureEvidence(eventId, then = { if (settings.recordAudio) startAudioEvidence(eventId) })
+        } else if (settings.recordAudio) {
+            startAudioEvidence(eventId)
+        }
 
         lifecycleScope.launch(errorHandler) {
             settings = container.settings.current()
@@ -244,10 +249,12 @@ class SafetyService : LifecycleService() {
                 val file = container.audioRecorder.start(settings.audioSeconds) { done ->
                     lifecycleScope.launch {
                         done?.let { container.sosEngine.attachAudio(eventId.await(), it.absolutePath) }
+                        siren.setGapped(false) // evidence done -> siren back to non-stop
                         SosStateHolder.update { s -> if (s is SosState.Active) s.copy(recording = false) else s }
                     }
                 }
                 if (file != null) {
+                    siren.setGapped(true)
                     SosStateHolder.update { s -> if (s is SosState.Active) s.copy(recording = true) else s }
                     return@launch
                 }
@@ -256,16 +263,32 @@ class SafetyService : LifecycleService() {
         }
     }
 
-    /** Photos (back + front) and a short silent video, stored and queued for upload. */
-    private fun captureEvidence(eventId: CompletableDeferred<Long>) {
+    /**
+     * Photos + video clips from BACK and FRONT cameras, with sound and GPS embedded.
+     * The siren switches to "gapped" mode meanwhile so the audio has clean voice windows.
+     */
+    private fun captureEvidence(eventId: CompletableDeferred<Long>, then: () -> Unit) {
         lifecycleScope.launch(errorHandler) {
-            val files = container.evidenceCamera.capture(this@SafetyService, settings.videoSeconds)
+            siren.setGapped(true)
+            // Wait briefly for the first GPS fix so it can be stamped into the media.
+            val loc = (lastPoint ?: withTimeoutOrNull(6_000) { eventId.await(); lastPoint })?.let { p ->
+                android.location.Location("sheshield").apply { latitude = p.latitude; longitude = p.longitude; time = System.currentTimeMillis() }
+            }
+            val files = try {
+                container.evidenceCamera.capture(this@SafetyService, settings.videoSeconds, withAudio = settings.recordAudio, location = loc) { _ ->
+                    SosStateHolder.update { s -> if (s is SosState.Active) s.copy(evidenceFiles = s.evidenceFiles + 1) else s }
+                }
+            } finally {
+                if (!settings.recordAudio) siren.setGapped(false)
+                then()
+            }
             if (files.isEmpty()) return@launch
             val id = eventId.await()
             container.history.setMedia(id, files.map { it.absolutePath })
-            SosStateHolder.update { s -> if (s is SosState.Active) s.copy(evidenceFiles = files.size) else s }
             EvidenceUploadWorker.enqueue(this@SafetyService, id)
-            NotificationHelper.evidenceReady(this@SafetyService, files)
+            val contacts = container.contacts.all().map { it.name to it.phone }
+            val text = "SOS evidence from ${settings.userName.ifBlank { "me" }}. I need help! Location: ${lastPoint?.toMapsLink() ?: "unknown"}"
+            NotificationHelper.evidenceReady(this@SafetyService, files, contacts, text)
         }
     }
 

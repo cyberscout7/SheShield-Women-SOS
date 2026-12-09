@@ -67,6 +67,10 @@ import com.sheshield.sos.core.toMapsLink
 import com.sheshield.sos.ui.components.SosButton
 import com.sheshield.sos.ui.theme.SafeGreen
 import com.sheshield.sos.ui.theme.SosRed
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import com.sheshield.sos.ui.setup.criticalSetupMissing
+import com.sheshield.sos.ui.setup.recommendedSetupMissing
 import java.text.DateFormat
 import java.util.Date
 
@@ -79,6 +83,7 @@ fun HomeScreen(
     onOpenFakeCall: () -> Unit,
     onOpenJourney: () -> Unit,
     onOpenHelplines: () -> Unit,
+    onOpenSetup: () -> Unit = {},
 ) {
     val state by viewModel.sosState.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -106,16 +111,32 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        if (missingPermissions.any { it.critical }) {
-            WarningCard(
-                title = "Permissions needed",
-                text = missingPermissions.joinToString { it.title } + " - SOS can't work fully without them.",
-                action = "Grant",
-                onAction = onGrantPermissions,
-            )
+        // Re-checked on every resume so the card disappears as soon as setup is complete.
+        var setupTick by remember { mutableIntStateOf(0) }
+        val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+        DisposableEffect(lifecycle) {
+            val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+                if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) setupTick++
+            }
+            lifecycle.addObserver(obs)
+            onDispose { lifecycle.removeObserver(obs) }
         }
-        if (contactCount == 0) {
-            WarningCard("No emergency contacts", "Add at least one trusted contact to receive your SOS.", "Add", onOpenContacts)
+        val critical = remember(setupTick, contactCount, missingPermissions) { criticalSetupMissing(context, contactCount) }
+        val recommended = remember(setupTick, missingPermissions) { recommendedSetupMissing(context) }
+        if (critical.isNotEmpty()) {
+            WarningCard(
+                title = "Finish setup (required)",
+                text = "Still needed: " + critical.joinToString() + ". SOS can't reach anyone without these.",
+                action = "Fix",
+                onAction = onOpenSetup,
+            )
+        } else if (recommended > 0) {
+            WarningCard(
+                title = "Finish setup",
+                text = "$recommended more step(s) make SOS faster and work with the app closed.",
+                action = "Open",
+                onAction = onOpenSetup,
+            )
         }
 
         // SYLLABUS: exhaustive `when` over a sealed type drives the UI.
@@ -149,7 +170,11 @@ fun HomeScreen(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Switch(checked = settings.guardianEnabled, onCheckedChange = { viewModel.setGuardian(it) })
+                Switch(checked = settings.guardianEnabled, onCheckedChange = { on ->
+                    // Guardian mode stays locked until the required setup items are done.
+                    if (on && criticalSetupMissing(context, contactCount).isNotEmpty()) onOpenSetup()
+                    else viewModel.setGuardian(on)
+                })
             }
         }
 

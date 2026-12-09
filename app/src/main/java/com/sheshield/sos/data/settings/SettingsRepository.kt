@@ -41,7 +41,8 @@ data class UserSettings(
     val shakeSensitivity: Float = 2.7f,
     val powerButtonEnabled: Boolean = true,
     val volumeKeyEnabled: Boolean = true,
-    val guardianEnabled: Boolean = false,
+    /** On by default: shake / power SOS works with the app closed and the screen locked (starts once setup is done). */
+    val guardianEnabled: Boolean = true,
     val serverUrl: String = "https://httpbin.org/post",
     val onboardingDone: Boolean = false,
 )

@@ -55,6 +55,7 @@ import com.sheshield.sos.ui.home.HomeScreen
 import com.sheshield.sos.ui.home.SosViewModel
 import com.sheshield.sos.ui.journey.JourneyScreen
 import com.sheshield.sos.ui.settings.SettingsScreen
+import com.sheshield.sos.ui.setup.SetupScreen
 import com.sheshield.sos.ui.settings.SettingsViewModel
 import kotlinx.coroutines.launch
 
@@ -85,7 +86,7 @@ fun AppNavHost(
         }
     }
 
-    val allScreens = remember { Screen.bottomBar + listOf(Screen.FakeCall, Screen.Journey) }
+    val allScreens = remember { Screen.bottomBar + listOf(Screen.FakeCall, Screen.Journey, Screen.Setup) }
     val current = allScreens.firstOrNull { it.route == currentRoute } ?: Screen.Home
     val isTopLevel = current in Screen.bottomBar
 
@@ -126,6 +127,7 @@ fun AppNavHost(
                     onOpenFakeCall = { navController.navigate(Screen.FakeCall.route) },
                     onOpenJourney = { navController.navigate(Screen.Journey.route) },
                     onOpenHelplines = { navController.navigateToTab(Screen.Helplines) },
+                    onOpenSetup = { navController.navigate(Screen.Setup.route) { launchSingleTop = true } },
                 )
             }
             composable(Screen.Contacts.route) {
@@ -133,7 +135,21 @@ fun AppNavHost(
             }
             composable(Screen.Helplines.route) { HelplinesScreen() }
             composable(Screen.History.route) { HistoryScreen(viewModel<HistoryViewModel>(factory = factory)) }
-            composable(Screen.Settings.route) { SettingsScreen(viewModel<SettingsViewModel>(factory = factory)) }
+            composable(Screen.Settings.route) {
+                SettingsScreen(
+                    viewModel<SettingsViewModel>(factory = factory),
+                    onOpenSetup = { navController.navigate(Screen.Setup.route) { launchSingleTop = true } },
+                    onOpenContacts = { navController.navigateToTab(Screen.Contacts) },
+                )
+            }
+            composable(Screen.Setup.route) {
+                val contactCount by sosViewModel.contactCount.collectAsStateWithLifecycle()
+                SetupScreen(
+                    contactCount,
+                    onOpenContacts = { navController.navigateToTab(Screen.Contacts) },
+                    onCriticalReady = { sosViewModel.restoreGuardian() },
+                )
+            }
             composable(Screen.FakeCall.route) {
                 FakeCallSetupScreen(onSchedule = { n, d -> sosViewModel.scheduleFakeCall(n, d) }, showMessage = showMessage)
             }
@@ -141,7 +157,10 @@ fun AppNavHost(
         }
     }
 
-    OnboardingDialog(sosViewModel, onGrantPermissions)
+    OnboardingDialog(sosViewModel) {
+        // After the welcome dialog, walk the user through every switch on one screen.
+        navController.navigate(Screen.Setup.route) { launchSingleTop = true }
+    }
 }
 
 /**
@@ -165,7 +184,7 @@ private fun NavHostController.navigateToTab(screen: Screen) {
 }
 
 @Composable
-private fun OnboardingDialog(viewModel: SosViewModel, onGrantPermissions: () -> Unit) {
+private fun OnboardingDialog(viewModel: SosViewModel, onDone: () -> Unit) {
     val needed by viewModel.onboardingNeeded.collectAsStateWithLifecycle()
     if (!needed) return
 
@@ -202,10 +221,10 @@ private fun OnboardingDialog(viewModel: SosViewModel, onGrantPermissions: () -> 
             Button(
                 onClick = {
                     viewModel.completeOnboarding(name, contactName, contactPhone)
-                    onGrantPermissions()
+                    onDone()
                 },
                 enabled = !phoneError,
-            ) { Text("Save & allow permissions") }
+            ) { Text("Save & continue setup") }
         },
     )
 }

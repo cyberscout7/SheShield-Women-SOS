@@ -43,7 +43,9 @@ class AudioRecorder(private val context: Context) {
             @Suppress("DEPRECATION")
             val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else MediaRecorder()
             r.apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
+                // VOICE_COMMUNICATION turns on the phone's echo-cancellation + noise-suppression
+                // (the same processing used for calls), which reduces the siren in the recording.
+                setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 setAudioEncodingBitRate(64_000)

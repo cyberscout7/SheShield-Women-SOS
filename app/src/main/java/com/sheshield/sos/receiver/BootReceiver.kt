@@ -44,7 +44,8 @@ class BootReceiver : BroadcastReceiver() {
                         if (sent > 0) DirectBootStore.setBootAlertSent(context, true)
                     }
                     if (unlocked) SafetyService.send(context, SafetyService.ACTION_RESUME_SOS)
-                } else if (unlocked && context.appContainer.settings.settings.first().guardianEnabled) {
+                } else if (unlocked && context.appContainer.settings.settings.first().guardianEnabled &&
+                    com.sheshield.sos.ui.setup.guardianReady(context)) {
                     if (!SafetyService.send(context, SafetyService.ACTION_START_GUARDIAN)) {
                         NotificationHelper.info(context, "Guardian mode is paused", "Tap to turn shake / power-button SOS back on.")
                     }

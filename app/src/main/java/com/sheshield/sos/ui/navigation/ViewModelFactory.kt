@@ -13,7 +13,7 @@ import com.sheshield.sos.ui.settings.SettingsViewModel
 /** Constructor injection for ViewModels without a DI framework. */
 fun appViewModelFactory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
     initializer { ContactsViewModel(container.contacts) { container.phoneBook.load() } }
-    initializer { HistoryViewModel(container.history) }
+    initializer { HistoryViewModel(container.history, container.contacts.contacts) }
     initializer {
         SettingsViewModel(container.settings) {
             // Re-arm Guardian mode so new shake / power settings apply immediately.

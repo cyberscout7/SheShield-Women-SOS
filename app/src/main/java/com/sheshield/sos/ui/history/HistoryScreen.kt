@@ -3,7 +3,9 @@ package com.sheshield.sos.ui.history
 import android.content.Intent
 import android.media.MediaPlayer
 import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +48,7 @@ import java.util.Date
 @Composable
 fun HistoryScreen(viewModel: HistoryViewModel) {
     val items by viewModel.items.collectAsStateWithLifecycle()
+    val contacts by viewModel.contacts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var playingId by remember { mutableStateOf<Long?>(null) }
     val player = remember { MediaPlayer() }
@@ -90,20 +93,29 @@ fun HistoryScreen(viewModel: HistoryViewModel) {
                         val evidence = item.evidence
                         if (evidence.isNotEmpty()) {
                             Text(
-                                "Evidence: ${evidence.count { it.extension == "jpg" }} photo(s), ${evidence.count { it.extension == "mp4" }} video",
+                                "Evidence: ${evidence.count { it.extension == "jpg" }} photo(s), ${evidence.count { it.extension == "mp4" }} video(s)",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Row {
                                 evidence.forEach { f ->
                                     TextButton(onClick = { runCatching { context.startActivity(EvidenceShare.viewIntent(context, f)) } }) {
-                                        Text(if (f.extension == "mp4") "Video" else if (f.name.contains("front")) "Front" else "Back")
+                                        Text((if (f.name.contains("front")) "Front " else "Back ") + if (f.extension == "mp4") "video" else "photo")
                                     }
                                 }
                             }
-                            TextButton(onClick = {
-                                val all = evidence + listOfNotNull(item.audio)
-                                runCatching { context.startActivity(EvidenceShare.shareIntent(context, all, "SOS evidence")) }
-                            }) { Icon(Icons.Filled.Share, null); Text(" Send evidence") }
+                            val all = evidence + listOfNotNull(item.audio)
+                            val text = "SOS evidence" + (e.latitude?.let { lat -> e.longitude?.let { lng -> " - location: " + GeoPoint(lat, lng).toMapsLink() } } ?: "")
+                            // One tap per contact: WhatsApp opens in their chat with everything attached.
+                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                contacts.take(5).forEach { c ->
+                                    TextButton(onClick = {
+                                        runCatching { context.startActivity(EvidenceShare.whatsAppIntent(context, all, c.phone, text)) }
+                                    }) { Text("WhatsApp ${c.name.take(10)}") }
+                                }
+                                TextButton(onClick = {
+                                    runCatching { context.startActivity(EvidenceShare.shareIntent(context, all, text)) }
+                                }) { Icon(Icons.Filled.Share, null); Text(" Other apps") }
+                            }
                         }
                         Row {
                             if (e.latitude != null && e.longitude != null) {

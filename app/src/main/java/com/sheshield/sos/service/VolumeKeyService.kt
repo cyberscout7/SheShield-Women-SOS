@@ -8,7 +8,15 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import com.sheshield.sos.core.PressPatternDetector
 import com.sheshield.sos.core.SosState
+import com.sheshield.sos.appContainer
 import com.sheshield.sos.core.TriggerSource
+import com.sheshield.sos.ui.setup.guardianReady
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Accessibility service that makes "Volume-down x4" work when the app is CLOSED,
@@ -25,12 +33,39 @@ class VolumeKeyService : AccessibilityService() {
     private val pattern = PressPatternDetector(requiredPresses = VOLUME_PRESSES, windowMillis = 3_000)
     private var lastPowerMenuAlert = 0L
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var lastGuardianCheck = 0L
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         running = true
+        ensureGuardian(force = true)
+    }
+
+    /**
+     * Android keeps an enabled accessibility service alive (and re-binds it after the
+     * process is killed, e.g. by ColorOS / MIUI cleaners). We use that to revive the
+     * Guardian service, so shake + power SOS keeps working with the app closed and the
+     * screen locked. Bound accessibility services may start foreground services from
+     * the background.
+     */
+    private fun ensureGuardian(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastGuardianCheck < 60_000) return
+        lastGuardianCheck = now
+        if (SosStateHolder.guardianRunning.value || SosStateHolder.state.value is SosState.Active) return
+        scope.launch {
+            runCatching {
+                val settings = withContext(Dispatchers.IO) { appContainer.settings.current() }
+                if (settings.guardianEnabled && withContext(Dispatchers.IO) { guardianReady(this@VolumeKeyService) }) {
+                    SafetyService.send(this@VolumeKeyService, SafetyService.ACTION_START_GUARDIAN)
+                }
+            }
+        }
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        ensureGuardian()
         if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             if (pattern.onPress(System.currentTimeMillis()) && SosStateHolder.state.value !is SosState.Active) {
                 // Accessibility services may start foreground services from the background.
@@ -42,6 +77,7 @@ class VolumeKeyService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        ensureGuardian()
         if (SosStateHolder.state.value !is SosState.Active) return
         val cls = event.className?.toString().orEmpty().lowercase()
         val looksLikePowerMenu = POWER_MENU_HINTS.any { cls.contains(it) }
@@ -56,6 +92,7 @@ class VolumeKeyService : AccessibilityService() {
 
     override fun onDestroy() {
         running = false
+        scope.cancel()
         super.onDestroy()
     }
 

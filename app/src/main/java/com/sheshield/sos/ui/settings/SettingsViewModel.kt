@@ -26,6 +26,8 @@ class SettingsViewModel(
     val settings: StateFlow<UserSettings?> = _settings.asStateFlow()
 
     private var saveJob: Job? = null
+    /** Edits waiting for the debounce; replayed on the stored value so fields changed elsewhere (e.g. Guardian on Home) are never overwritten. */
+    private val pendingEdits = mutableListOf<(UserSettings) -> UserSettings>()
 
     init {
         viewModelScope.launch { _settings.value = repository.settings.first() }
@@ -36,12 +38,24 @@ class SettingsViewModel(
         val new = transform(old)
         if (new == old) return
         _settings.value = new
+        pendingEdits += transform
+        val before = savedBase ?: old
+        if (savedBase == null) savedBase = old
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(400)
-            repository.update { new }
-            if (triggersChanged(old, new)) onTriggersChanged()
+            flush()
+            if (triggersChanged(before, new)) onTriggersChanged()
         }
+    }
+
+    private var savedBase: UserSettings? = null
+
+    private suspend fun flush() {
+        val edits = pendingEdits.toList()
+        pendingEdits.clear()
+        savedBase = null
+        if (edits.isNotEmpty()) repository.update { stored -> edits.fold(stored) { acc, f -> f(acc) } }
     }
 
     private fun triggersChanged(a: UserSettings, b: UserSettings) =
@@ -49,9 +63,12 @@ class SettingsViewModel(
 
     /** Flush a pending write if the screen is closed within the debounce window. */
     override fun onCleared() {
-        val pending = _settings.value
-        if (saveJob?.isActive == true && pending != null) {
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { repository.update { pending } }
+        if (saveJob?.isActive == true && pendingEdits.isNotEmpty()) {
+            val edits = pendingEdits.toList()
+            pendingEdits.clear()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                repository.update { stored -> edits.fold(stored) { acc, f -> f(acc) } }
+            }
         }
     }
 }

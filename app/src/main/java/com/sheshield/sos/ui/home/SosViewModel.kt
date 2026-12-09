@@ -119,7 +119,9 @@ class SosViewModel(app: Application) : AndroidViewModel(app) {
     /** Called on app start: re-arm guardian mode if the user left it on. */
     fun restoreGuardian() = viewModelScope.launch {
         val s = container.settings.current()
-        if (s.guardianEnabled && !SosStateHolder.guardianRunning.value) {
+        val app = getApplication<Application>()
+        if (s.guardianEnabled && !SosStateHolder.guardianRunning.value &&
+            com.sheshield.sos.ui.setup.guardianReady(app)) {
             SafetyService.send(getApplication(), SafetyService.ACTION_START_GUARDIAN)
         }
     }

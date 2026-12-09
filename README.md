@@ -30,13 +30,16 @@ It is built as a **Wipro fresher / CoE "Android with Kotlin" capstone**. Every s
 | Generic women-safety apps on Play Store | Fake call, widgets, emergency contacts | **Fake incoming call** (scheduled, rings on the lock screen), **home-screen SOS widget**, **launcher shortcuts**, Room-backed **contacts** |
 
 ### Full feature list
-1. **SOS button** with a short cancellable countdown (3 s by default, 0–10 s configurable). The first SMS goes out within seconds: a GPS fix from the last 2 minutes is used instantly, otherwise the app waits at most 5 s. The SOS screen shows a live checklist (SMS sent, location shared, calling, recording, evidence, siren). to prevent accidental alerts. Pulsing custom Compose button.
-2. **6 ways to trigger SOS:** button · **shake** · **power button ×3** · **volume-down ×4, even with the app closed or the screen off** (needs the SheShield accessibility service, which you turn on once) · **home-screen widget** · **launcher shortcut** (long-press the icon).
+1. **SOS button** with a short cancellable countdown (3 s by default, 0–10 s configurable). The first SMS goes out within seconds: a GPS fix from the last 2 minutes is used instantly, otherwise the app waits at most 5 s. The SOS screen shows a live checklist (SMS sent, location shared, calling, recording, evidence, siren). Pulsing custom Compose button.
+2. **Guardian mode is ON by default.** As soon as the required setup (a contact, location, SMS) is done, shake and power-button SOS work **with the app closed and the screen locked**. Guardian restarts after a reboot, and the accessibility service revives it if a phone cleaner (ColorOS, MIUI) kills it.
+2b. **Guided safety setup:** one checklist screen detects every missing permission, accessibility, battery optimisation, auto-start and GPS, deep-links to the exact settings page, shows the "Allow restricted settings" steps, and turns each row green when you return.
+2c. **6 ways to trigger SOS:** button · **shake** · **power button ×3** · **volume-down ×4, even with the app closed or the screen off** (needs the SheShield accessibility service, which you turn on once) · **home-screen widget** · **launcher shortcut** (long-press the icon).
 3. **SMS to every saved contact** with a Google Maps link, accuracy, time and battery %. Messages are ASCII-only, so the link fits in the first 160-character segment.
 4. **Auto-call ALL emergency contacts one after another.** If a call isn't answered or is rejected, the next contact is called. A call longer than 45 s counts as answered and stops the chain. Settings also offer "primary only" or "112". On **dual-SIM** phones the call and SMS always use a fixed SIM (Auto / SIM 1 / SIM 2 in Settings), so the "Which SIM?" dialog never slows the call down. This needs `READ_PHONE_STATE`. The call is placed through `TelecomManager.placeCall`, which also works from a background service.
-5. **Photo + video evidence:** during an SOS, CameraX silently takes a photo with the back camera and one with the front camera, then records a short video (15 s by default, no sound because the mic is already recording audio). Files are stored in SOS History. They're **uploaded automatically** (multipart Retrofit + WorkManager) to the alert server once the phone is online, and a notification lets you **send them to contacts in one tap** via WhatsApp, MMS or email.
+5. **Photo + video evidence:** during an SOS, CameraX silently takes a photo with the back camera and one with the front camera, then records a video with the **back camera and then the front camera** (15 s total by default), **with sound and GPS location** stamped in the file. Most phones can't record both cameras at the same moment, so the clips alternate. Files are stored in SOS History. They're **uploaded automatically** (multipart Retrofit + WorkManager) to the alert server once the phone is online, and a notification lets you **send them to contacts in one tap** via WhatsApp, MMS or email.
    > Why not inside the SMS? Plain SMS only carries text. Sending MMS silently needs the app to be the default SMS app, and WhatsApp has no API to send without a tap. So the SMS carries the live-location link, while photos and video go to the server automatically and to contacts through the one-tap share.
-5b. **Audio evidence:** an AAC clip (10–120 s) is saved privately and can be played back from History.
+5b. **Audio evidence:** an AAC clip (10–120 s) is saved privately and can be played back from History. It uses the noise- and echo-cancelling voice mic. While any recording runs the **siren switches to a gapped pattern**, so the alarm stays loud but voices are captured clearly between the bursts.
+5c. **WhatsApp in one tap:** History and the evidence notification have a **"WhatsApp <contact>"** button per contact that opens that contact's chat with the file and location already attached. You tap Send once (WhatsApp does not allow apps to send without that tap).
 6. **Live location tracking:** a foreground service streams GPS and sends an **SMS update every N minutes** to ALL emergency contacts: a new SMS whenever she moves 100 m+ (max once a minute) plus a heartbeat every N minutes, until "I'm safe". "I'm safe" sends an all-clear SMS.
 6b. **If the attacker switches the phone off:** no app can run on a phone that is off. SheShield does what is technically possible:
    - When the power menu opens during an SOS, contacts get "someone may be switching off the phone" with the last location (via the accessibility service).
@@ -50,7 +53,7 @@ It is built as a **Wipro fresher / CoE "Android with Kotlin" capstone**. Every s
 11. **Safe Journey:** set your destination and ETA. You get a reminder 5 min before the deadline, then an automatic SOS if you don't check in.
 12. **SOS history** with trigger source, SMS count, call status, server-sync status, map link and audio playback.
 13. **Location card** shows coordinates, a street address (reverse-geocoded with Retrofit from OpenStreetMap) and Share / Open-map buttons.
-14. **Settings:** name, message text, countdown, auto-call, emergency number, audio length, update interval, shake sensitivity, triggers and server URL.
+14. **Settings**, grouped into simple cards with icons and a live summary: Ways to start SOS, Alarm (siren, vibration, calls), You and your contacts, Live location, Evidence, SIM card and Advanced. Changes save automatically.
 
 ---
 
@@ -144,9 +147,10 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 Every push runs `.github/workflows/android.yml`: unit tests, then the debug and release APKs. Download them from the run's **Artifacts** section (`SheShield-apk`).
 
 ### First-run checklist
-1. On the one-screen setup, enter your name and your first trusted contact, then tap **Save & allow permissions**.
+1. On the welcome dialog, enter your name and your first trusted contact, then tap **Save & continue setup**.
+1b. On **Safety setup**, tap each button until every row is green. Guardian mode turns on by itself once the required rows are done.
 2. Add more contacts under **Contacts** if you want (up to 10).
-3. Turn on **Guardian mode** on Home to use shake / power-button SOS.
+3. Guardian mode (shake / power-button SOS) is already on. You can switch it off on Home.
 4. Optional: long-press the home screen, open **Widgets → SheShield SOS**, and add the widget.
 
 ### Testing safely
@@ -160,7 +164,7 @@ Every push runs `.github/workflows/android.yml`: unit tests, then the debug and 
 ## Notes & limitations
 - **Play Store policy:** `SEND_SMS` and `CALL_PHONE` are restricted permissions on Google Play. A Play release would need a policy declaration, or would have to switch to opening the SMS app (`ACTION_SENDTO`). Sideloaded and debug builds work as shown.
 - **Power-button detection** counts screen on/off events, so it only works while Guardian mode is running. Some OEM ROMs (MIUI, ColorOS) kill background services, so ask users to disable battery optimisation for the app.
-- **Volume-key trigger** works only while the app is open. Android does not deliver volume keys to apps in the background without an Accessibility Service, which was deliberately not used.
+- **Volume-key trigger with the app closed** needs the SheShield accessibility service. On Android 13+ a sideloaded APK must first get **App info → ⋮ → Allow restricted settings**.
 - After a reboot, Android 14+ doesn't allow restarting a location or microphone service, so the app shows a reminder notification instead.
 - Helpline numbers are national (India) numbers verified at the time of writing. State-specific numbers can be added in `Helplines.all`.
 

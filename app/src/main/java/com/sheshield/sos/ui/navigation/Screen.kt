@@ -17,6 +17,7 @@ sealed class Screen(val route: String, val label: String, val icon: ImageVector?
     data object Settings : Screen("settings", "Settings", Icons.Filled.Settings)
     data object FakeCall : Screen("fake_call", "Fake call")
     data object Journey : Screen("journey", "Safe journey")
+    data object Setup : Screen("setup", "Safety setup")
 
     companion object {
         val bottomBar: List<Screen> by lazy { listOf(Home, Contacts, Helplines, History, Settings) }

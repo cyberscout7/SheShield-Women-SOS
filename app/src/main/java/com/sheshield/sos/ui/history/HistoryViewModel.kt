@@ -17,7 +17,13 @@ import java.io.File
 /** Event + which evidence files still exist. File checks run on IO, never during composition. */
 data class HistoryItem(val event: SosEventEntity, val evidence: List<File>, val audio: File?)
 
-class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() {
+class HistoryViewModel(
+    private val repository: HistoryRepository,
+    contacts: kotlinx.coroutines.flow.Flow<List<com.sheshield.sos.data.local.ContactEntity>> = kotlinx.coroutines.flow.flowOf(emptyList()),
+) : ViewModel() {
+    val contacts: StateFlow<List<com.sheshield.sos.data.local.ContactEntity>> =
+        contacts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val items: StateFlow<List<HistoryItem>> = repository.events
         .map { events ->
             events.map { e ->

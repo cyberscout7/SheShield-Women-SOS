@@ -103,12 +103,12 @@ object NotificationHelper {
     }
 
     /** One tap -> share sheet (WhatsApp / MMS / email) with all photos and the video. */
-    fun evidenceReady(context: Context, files: List<java.io.File>) {
+    fun evidenceReady(context: Context, files: List<java.io.File>, contacts: List<Pair<String, String>>, text: String) {
         val photos = files.count { it.extension == "jpg" }
         val videos = files.count { it.extension == "mp4" }
         val share = PendingIntent.getActivity(
             context, 5,
-            com.sheshield.sos.sos.EvidenceShare.shareIntent(context, files, "SOS evidence. I need help!"),
+            com.sheshield.sos.sos.EvidenceShare.shareIntent(context, files, text),
             PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag,
         )
         notifyIfAllowed(
@@ -116,10 +116,21 @@ object NotificationHelper {
             NotificationCompat.Builder(context, CHANNEL_SOS)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Evidence captured: $photos photo(s), $videos video")
-                .setContentText("Saved in SOS History. Tap to send to your contacts on WhatsApp / MMS.")
+                .setContentText("Saved in SOS History. Tap a contact to send on WhatsApp.")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(share)
-                .addAction(0, "SEND TO CONTACTS", share)
+                .apply {
+                    // One "WhatsApp <name>" button per contact (max 2 fit next to Share).
+                    contacts.take(2).forEachIndexed { i, (name, phone) ->
+                        val wa = PendingIntent.getActivity(
+                            context, 20 + i,
+                            com.sheshield.sos.sos.EvidenceShare.whatsAppIntent(context, files, phone, text),
+                            PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag,
+                        )
+                        addAction(0, "WhatsApp ${name.take(12)}", wa)
+                    }
+                }
+                .addAction(0, "SHARE", share)
                 .setAutoCancel(true)
                 .build(),
         )
