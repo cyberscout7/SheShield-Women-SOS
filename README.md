@@ -18,15 +18,15 @@
 
 <hr/>
 
-## 🎓 Wipro Project Evaluation & Guidance
+## 👥 Developed by
 
-> **Project Evaluation:** This complete Android application was developed for the **Wipro Project Evaluation** under the **CoE "Android with Kotlin"** training program.
->
-> **Developed By:** Amit Kumar Bisoyi ([@cyberscout7](https://github.com/cyberscout7))
->
-> **Guidance:** Built on the Wipro CoE syllabus. Every topic, from Kotlin basics to Coroutines, MVVM, WorkManager, Retrofit, Jetpack Compose Navigation, the Manifest, JUnit and LeakCanary, is used in real, working code. See the [syllabus → code map](#syllabus--code-map).
+| Name | Roll No. |
+|---|---|
+| **Abinash Nanda** ([@cyberscout7](https://github.com/cyberscout7)) | 2301020439 |
+| **Susanta Mallick** | 2301020323 |
+| **Pratik Priyadarshi** | 2301020547 |
 
-**For evaluators: quick check in 5 minutes**
+## 🧭 Quick tour of this project
 
 | What to check | Where |
 |---|---|
