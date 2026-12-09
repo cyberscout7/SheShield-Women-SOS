@@ -74,7 +74,7 @@ class SosEngine(
         val called = placeCall && s.autoCall112 && caller.call(numberToCall, s.simChoice)
 
         history.get(eventId)?.let {
-            history.update(it.copy(smsSent = report.sent, smsFailed = report.failed, called = called))
+            history.update(it.copy(smsSent = report.sent, smsFailed = report.failed, smsError = report.error, called = called))
         }
 
         // 5. Server alert - WorkManager waits for network and retries with backoff.

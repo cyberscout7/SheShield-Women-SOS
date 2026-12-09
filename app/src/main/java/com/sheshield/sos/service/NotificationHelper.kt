@@ -26,6 +26,7 @@ object NotificationHelper {
     const val ID_SERVICE = 1001
     const val ID_FAKE_CALL = 1002
     const val ID_INFO = 1003
+    const val ID_SMS_FALLBACK = 1009
     const val ID_EVIDENCE = 1004
 
     /** Channels exist only on API 26+; on 23-25 this is a no-op (priority is used instead). */
@@ -135,6 +136,20 @@ object NotificationHelper {
                 .build(),
         )
     }
+
+    /** High-priority "tap to send SOS SMS" when the app can't send SMS by itself. */
+    fun smsFallback(context: Context, composer: Intent) = notifyIfAllowed(
+        context, ID_SMS_FALLBACK,
+        NotificationCompat.Builder(context, CHANNEL_SOS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Tap to send SOS SMS")
+            .setContentText("SMS app is ready with all contacts and your location. Just tap Send.")
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 41, composer, PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag))
+            .build(),
+    )
 
     fun info(context: Context, title: String, text: String) = notifyIfAllowed(
         context, ID_INFO,

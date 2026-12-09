@@ -65,6 +65,8 @@ data class SetupItem(
     val action: String,
     val onAction: () -> Unit,
     val help: String? = null,
+    /** Show the help steps without tapping "Not working?" (used when Android is known to block it). */
+    val helpOpen: Boolean = false,
 )
 
 /**
@@ -100,8 +102,13 @@ fun SetupScreen(contactCount: Int, onOpenContacts: () -> Unit, onCriticalReady: 
         }
     }
 
-    val restrictedHelp = "If the switch is greyed out (\"Restricted setting\", Android 13+ for apps installed from a file):\n" +
-        "1. Open Settings > Apps > SheShield SOS\n2. Tap the ⋮ menu (top-right)\n3. Tap \"Allow restricted settings\" and confirm\n4. Come back and tap the button again"
+    val restrictedHelp = "Seeing \"App was denied access\" or \"Restricted setting\"? Android blocks SMS and Accessibility " +
+        "for apps installed from an APK file (not for Play Store / USB installs). Unlock it once:\n" +
+        "1. Tap \"Open App info\" below\n" +
+        "2. Tap the ⋮ menu (top-right corner)\n" +
+        "3. Tap \"Allow restricted settings\" and confirm with your PIN / fingerprint\n" +
+        "4. Come back here and tap Allow again\n" +
+        "No ⋮ menu? First tap Allow here once (so Android shows the block), then try again."
 
     val items = remember(refresh, contactCount) {
         val tracker = LocationTracker(context)
@@ -116,7 +123,8 @@ fun SetupScreen(contactCount: Int, onOpenContacts: () -> Unit, onCriticalReady: 
                 onAction = { activityLauncher.launch(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }))
             add(SetupItem("sms", "Send SMS", "SOS reaches contacts even without internet",
                 context.hasPermission(PermissionPolicy.SEND_SMS), critical = true, action = "Allow",
-                onAction = { ask(PermissionPolicy.SEND_SMS) }, help = restrictedHelp))
+                onAction = { ask(PermissionPolicy.SEND_SMS) }, help = restrictedHelp,
+                helpOpen = Build.VERSION.SDK_INT >= 33 && prefs.getBoolean("asked_" + PermissionPolicy.SEND_SMS, false)))
             add(SetupItem("call", "Phone calls", "Auto-calls your contacts one by one",
                 context.hasPermission(PermissionPolicy.CALL_PHONE), critical = false, action = "Allow",
                 onAction = { ask(PermissionPolicy.CALL_PHONE) }))
@@ -202,9 +210,15 @@ private fun SetupRow(item: SetupItem) {
                 if (!item.done) FilledTonalButton(onClick = item.onAction) { Text(item.action) }
             }
             if (!item.done && item.help != null) {
-                var open by remember { androidx.compose.runtime.mutableStateOf(false) }
+                var open by remember(item.helpOpen) { androidx.compose.runtime.mutableStateOf(item.helpOpen) }
+                val context = LocalContext.current
                 TextButton(onClick = { open = !open }) { Text(if (open) "Hide steps" else "Not working? Show steps") }
-                if (open) Text(item.help, style = MaterialTheme.typography.bodySmall)
+                if (open) {
+                    Text(item.help, style = MaterialTheme.typography.bodySmall)
+                    if (item.help.contains("Allow restricted settings")) {
+                        FilledTonalButton(onClick = { openAppSettings(context) }, modifier = Modifier.padding(top = 6.dp)) { Text("Open App info") }
+                    }
+                }
             }
         }
     }

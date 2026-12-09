@@ -23,6 +23,8 @@ data class SosEventEntity(
     val longitude: Double? = null,
     val smsSent: Int = 0,
     val smsFailed: Int = 0,
+    /** Why SMS failed (shown in History), null when all were sent. */
+    val smsError: String? = null,
     val called: Boolean = false,
     val audioPath: String? = null,
     /** Photo / video evidence file paths, separated by '|'. */

@@ -1,9 +1,15 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.sheshield.sos.ui.history
 
 import android.content.Intent
 import android.media.MediaPlayer
 import android.net.Uri
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AssistChip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
@@ -88,6 +94,13 @@ fun HistoryScreen(viewModel: HistoryViewModel) {
                                 if (e.syncedToServer) "Synced" else "Not synced",
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        if (e.smsFailed > 0) {
+                            Text(
+                                "Why SMS failed: " + (e.smsError ?: "unknown (older alert)"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                         Text(if (e.endedAt == null) "Status: ACTIVE" else "Ended: ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.endedAt))}",
                             style = MaterialTheme.typography.bodySmall)
                         val evidence = item.evidence
@@ -96,25 +109,42 @@ fun HistoryScreen(viewModel: HistoryViewModel) {
                                 "Evidence: ${evidence.count { it.extension == "jpg" }} photo(s), ${evidence.count { it.extension == "mp4" }} video(s)",
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            Row {
+                            // FlowRow wraps chips onto new lines instead of squeezing the last one.
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 evidence.forEach { f ->
-                                    TextButton(onClick = { runCatching { context.startActivity(EvidenceShare.viewIntent(context, f)) } }) {
-                                        Text((if (f.name.contains("front")) "Front " else "Back ") + if (f.extension == "mp4") "video" else "photo")
-                                    }
+                                    AssistChip(
+                                        onClick = { runCatching { context.startActivity(EvidenceShare.viewIntent(context, f)) } },
+                                        label = {
+                                            Text(
+                                                (if (f.name.contains("front")) "Front " else "Back ") + if (f.extension == "mp4") "video" else "photo",
+                                                maxLines = 1,
+                                            )
+                                        },
+                                    )
                                 }
                             }
                             val all = evidence + listOfNotNull(item.audio)
                             val text = "SOS evidence" + (e.latitude?.let { lat -> e.longitude?.let { lng -> " - location: " + GeoPoint(lat, lng).toMapsLink() } } ?: "")
                             // One tap per contact: WhatsApp opens in their chat with everything attached.
-                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 contacts.take(5).forEach { c ->
-                                    TextButton(onClick = {
-                                        runCatching { context.startActivity(EvidenceShare.whatsAppIntent(context, all, c.phone, text)) }
-                                    }) { Text("WhatsApp ${c.name.take(10)}") }
+                                    AssistChip(
+                                        onClick = { runCatching { context.startActivity(EvidenceShare.whatsAppIntent(context, all, c.phone, text)) } },
+                                        label = {
+                                            Text(
+                                                "WhatsApp " + c.name.trim().split(" ").first(),
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                modifier = Modifier.widthIn(max = 160.dp),
+                                            )
+                                        },
+                                    )
                                 }
-                                TextButton(onClick = {
-                                    runCatching { context.startActivity(EvidenceShare.shareIntent(context, all, text)) }
-                                }) { Icon(Icons.Filled.Share, null); Text(" Other apps") }
+                                AssistChip(
+                                    onClick = { runCatching { context.startActivity(EvidenceShare.shareIntent(context, all, text)) } },
+                                    label = { Text("Other apps", maxLines = 1) },
+                                    leadingIcon = { Icon(Icons.Filled.Share, null, Modifier.size(18.dp)) },
+                                )
                             }
                         }
                         Row {

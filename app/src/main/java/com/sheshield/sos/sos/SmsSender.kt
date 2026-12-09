@@ -18,7 +18,8 @@ import kotlinx.coroutines.withContext
  */
 class SmsSender(private val context: Context, private val sims: SimSelector) {
 
-    data class Report(val sent: Int, val failed: Int)
+    /** [error] is a plain-language reason shown in History when any SMS fails. */
+    data class Report(val sent: Int, val failed: Int, val error: String? = null)
 
     /** Which SIM to send from (0 = auto, 1 = SIM 1, 2 = SIM 2). */
     @Volatile var simChoice: Int = 0
@@ -45,12 +46,19 @@ class SmsSender(private val context: Context, private val sims: SimSelector) {
      * supervisorScope, so one failing number does not cancel the others.
      */
     suspend fun sendToAll(numbers: List<String>, message: String): Report = withContext(Dispatchers.IO) {
-        if (!canSendDirectly || numbers.isEmpty()) return@withContext Report(0, numbers.size)
-        val manager = smsManager ?: return@withContext Report(0, numbers.size)
+        if (numbers.isEmpty()) return@withContext Report(0, 0, "No emergency contacts")
+        if (!context.hasPermission(PermissionPolicy.SEND_SMS)) {
+            // Usually Android 13+ "restricted setting": the APK was installed from a file.
+            openComposer(numbers, message)
+            return@withContext Report(0, numbers.size, BLOCKED_REASON)
+        }
+        val manager = smsManager ?: return@withContext Report(0, numbers.size, "No SIM / SMS service available").also { openComposer(numbers, message) }
+        lastError = null
         val results = supervisorScope {
             numbers.distinct().map { number -> async { sendOne(manager, number, message) } }.awaitAll()
         }
-        Report(sent = results.count { it }, failed = results.count { !it })
+        val failed = results.count { !it }
+        Report(sent = results.count { it }, failed = failed, error = if (failed > 0) lastError ?: "SIM refused the SMS" else null)
     }
 
     /** Blocking, fire-and-forget send used by the shutdown receiver (a few seconds left). */
@@ -66,10 +74,40 @@ class SmsSender(private val context: Context, private val sims: SimSelector) {
         else manager.sendTextMessage(number, null, message, null, null)
         true
     } catch (e: SecurityException) {
+        lastError = BLOCKED_REASON
         Log.e(TAG, "SMS permission revoked", e); false
     } catch (e: Exception) {
+        lastError = "SMS to $number failed: ${e.message ?: e.javaClass.simpleName}"
         Log.e(TAG, "SMS to $number failed", e); false
     }
 
-    private companion object { const val TAG = "SmsSender" }
+    @Volatile private var lastError: String? = null
+    private var lastComposerAt = 0L
+
+    /**
+     * Fallback when the app may not send SMS itself: open the phone's SMS app with
+     * every contact and the message (with the location link) already filled in, so
+     * one tap on Send still alerts everyone. Also posted as a notification, because
+     * Android may block opening a screen from the background.
+     */
+    fun openComposer(numbers: List<String>, message: String) {
+        val intent = composerIntent(numbers, message)
+        // The notification always carries the newest message (e.g. latest location)...
+        com.sheshield.sos.service.NotificationHelper.smsFallback(context, intent)
+        // ...but the SMS app is only popped up at most every 10 minutes, so live updates don't keep interrupting.
+        val now = System.currentTimeMillis()
+        if (now - lastComposerAt < 10 * 60_000) return
+        lastComposerAt = now
+        runCatching { context.startActivity(intent) }
+    }
+
+    companion object {
+        private const val TAG = "SmsSender"
+        const val BLOCKED_REASON = "SMS permission blocked by Android (restricted setting). Open Safety setup to fix."
+
+        fun composerIntent(numbers: List<String>, message: String): android.content.Intent =
+            android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:" + numbers.distinct().joinToString(";")))
+                .putExtra("sms_body", message)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
 }
