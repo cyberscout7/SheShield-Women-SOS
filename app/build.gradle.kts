@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -25,7 +27,7 @@ android {
     // release APK is signed with the debug key so it still installs.
     val keystoreFile = rootProject.file("keystore.properties")
     val releaseSigning = if (keystoreFile.exists()) {
-        val props = java.util.Properties().apply { keystoreFile.inputStream().use { load(it) } }
+        val props = Properties().apply { keystoreFile.inputStream().use { load(it) } }
         signingConfigs.create("release") {
             storeFile = rootProject.file(props.getProperty("storeFile"))
             storePassword = props.getProperty("storePassword")
