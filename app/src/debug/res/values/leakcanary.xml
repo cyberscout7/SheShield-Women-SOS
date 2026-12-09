@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- LeakCanary still runs in debug builds and posts a notification when it
+         finds a leak, but without its separate "Leaks" launcher icon. That icon
+         belongs to the same app, so uninstalling it removed SheShield too. -->
+    <bool name="leak_canary_add_launcher_icon">false</bool>
+</resources>
