@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SheShield SOS</string>
+    <string name="widget_label">SheShield SOS</string>
+    <string name="widget_button">SOS</string>
+    <string name="shortcut_sos_short">SOS now</string>
+    <string name="shortcut_sos_long">Send SOS to my contacts</string>
+    <string name="shortcut_fake_short">Fake call</string>
+    <string name="shortcut_fake_long">Get a fake incoming call</string>
+</resources>

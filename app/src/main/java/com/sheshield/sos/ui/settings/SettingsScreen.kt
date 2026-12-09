@@ -1,0 +1,125 @@
+package com.sheshield.sos.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sheshield.sos.BuildConfig
+import kotlin.math.roundToInt
+
+@Composable
+fun SettingsScreen(viewModel: SettingsViewModel) {
+    val loaded by viewModel.settings.collectAsStateWithLifecycle()
+    val s = loaded ?: run {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Section("Profile")
+        SettingField(s.userName, "Your name (shown in SOS SMS)") { v -> viewModel.update { it.copy(userName = v) } }
+        SettingField(s.messageTemplate, "SOS message", singleLine = false) { v -> viewModel.update { it.copy(messageTemplate = v) } }
+
+        Section("SOS behaviour")
+        SliderRow("Countdown before sending", s.countdownSeconds, 0..10, "s") { v -> viewModel.update { it.copy(countdownSeconds = v) } }
+        SwitchRow("Auto-call emergency number", s.autoCall112) { v -> viewModel.update { it.copy(autoCall112 = v) } }
+        SettingField(s.emergencyNumber, "Emergency number", keyboardType = KeyboardType.Phone) { v ->
+            viewModel.update { it.copy(emergencyNumber = v.filter(Char::isDigit).take(12).ifEmpty { "112" }) }
+        }
+        SwitchRow("Record audio evidence", s.recordAudio) { v -> viewModel.update { it.copy(recordAudio = v) } }
+        SliderRow("Audio clip length", s.audioSeconds, 10..120, "s", steps = 10) { v -> viewModel.update { it.copy(audioSeconds = v) } }
+        SliderRow("Live location SMS every", s.locationUpdateMinutes, 1..15, " min") { v -> viewModel.update { it.copy(locationUpdateMinutes = v) } }
+
+        Section("Triggers (Guardian mode)")
+        SwitchRow("Shake phone to send SOS", s.shakeEnabled) { v -> viewModel.update { it.copy(shakeEnabled = v) } }
+        Text("Shake sensitivity: ${"%.1f".format(s.shakeSensitivity)} g (lower = more sensitive)", style = MaterialTheme.typography.bodySmall)
+        Slider(value = s.shakeSensitivity, onValueChange = { v -> viewModel.update { it.copy(shakeSensitivity = v) } }, valueRange = 1.8f..4.0f)
+        SwitchRow("Press power button 4 times", s.powerButtonEnabled) { v -> viewModel.update { it.copy(powerButtonEnabled = v) } }
+        SwitchRow("Press volume-down 4 times (app open)", s.volumeKeyEnabled) { v -> viewModel.update { it.copy(volumeKeyEnabled = v) } }
+        Text("Re-toggle Guardian mode on Home after changing triggers.", style = MaterialTheme.typography.bodySmall)
+
+        Section("Alert server (optional)")
+        SettingField(s.serverUrl, "POST endpoint (blank = off)", keyboardType = KeyboardType.Uri) { v ->
+            viewModel.update { it.copy(serverUrl = v.trim()) }
+        }
+        Text("Each SOS is POSTed as JSON when internet is available (WorkManager retries offline). Default is httpbin.org, a demo echo server.",
+            style = MaterialTheme.typography.bodySmall)
+
+        HorizontalDivider()
+        Text("SheShield ${BuildConfig.VERSION_NAME} · minSdk 23 · targetSdk 36", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Local text state seeded once from DataStore; every edit is persisted asynchronously. */
+@Composable
+private fun SettingField(
+    initial: String,
+    label: String,
+    singleLine: Boolean = true,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    onChange: (String) -> Unit,
+) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it; onChange(it) },
+        label = { Text(label) },
+        singleLine = singleLine,
+        minLines = if (singleLine) 1 else 2,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun SliderRow(label: String, value: Int, range: IntRange, unit: String, steps: Int = 0, onChange: (Int) -> Unit) {
+    Column {
+        Text("$label: $value$unit")
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onChange(it.roundToInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = if (steps > 0) steps else (range.last - range.first - 1).coerceAtLeast(0),
+        )
+    }
+}

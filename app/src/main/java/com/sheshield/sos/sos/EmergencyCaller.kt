@@ -1,0 +1,38 @@
+package com.sheshield.sos.sos
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.telecom.TelecomManager
+import android.util.Log
+import com.sheshield.sos.core.PermissionPolicy
+import com.sheshield.sos.core.hasPermission
+
+/**
+ * Places a call. TelecomManager.placeCall (API 23+) works even from a
+ * background service, where starting an ACTION_CALL activity is blocked on Android 10+.
+ */
+class EmergencyCaller(private val context: Context) {
+
+    fun call(number: String): Boolean {
+        val uri = Uri.fromParts("tel", number, null)
+        if (context.hasPermission(PermissionPolicy.CALL_PHONE)) {
+            try {
+                val telecom = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+                telecom.placeCall(uri, null)
+                return true
+            } catch (e: SecurityException) {
+                Log.w("EmergencyCaller", "placeCall denied, falling back to dialer", e)
+            }
+        }
+        return openDialer(number)
+    }
+
+    /** No permission needed: opens the dialer with the number pre-filled. */
+    fun openDialer(number: String): Boolean = runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        true
+    }.getOrDefault(false)
+}

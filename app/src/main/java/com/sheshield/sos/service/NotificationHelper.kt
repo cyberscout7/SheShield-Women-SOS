@@ -1,0 +1,113 @@
+package com.sheshield.sos.service
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.sheshield.sos.R
+import com.sheshield.sos.core.PermissionPolicy
+import com.sheshield.sos.core.hasPermission
+import com.sheshield.sos.core.immutableFlag
+import com.sheshield.sos.ui.MainActivity
+
+object NotificationHelper {
+
+    const val CHANNEL_GUARDIAN = "guardian"
+    const val CHANNEL_SOS = "sos_alert"
+    const val CHANNEL_FAKE_CALL = "fake_call"
+    const val CHANNEL_INFO = "info"
+
+    const val ID_SERVICE = 1001
+    const val ID_FAKE_CALL = 1002
+    const val ID_INFO = 1003
+
+    /** Channels exist only on API 26+; on 23-25 this is a no-op (priority is used instead). */
+    fun createChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = context.getSystemService(NotificationManager::class.java)
+        listOf(
+            NotificationChannel(CHANNEL_GUARDIAN, "Guardian mode", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Shown while shake / power-button SOS detection is running"
+            },
+            NotificationChannel(CHANNEL_SOS, "Active SOS", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Live status while an SOS is in progress"
+                enableVibration(true)
+            },
+            NotificationChannel(CHANNEL_FAKE_CALL, "Fake call", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Fake incoming call to help you exit an uncomfortable situation"
+            },
+            NotificationChannel(CHANNEL_INFO, "Reminders", NotificationManager.IMPORTANCE_DEFAULT),
+        ).forEach(nm::createNotificationChannel)
+    }
+
+    private fun openAppIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 0,
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag,
+    )
+
+    private fun serviceAction(context: Context, action: String, requestCode: Int): PendingIntent =
+        PendingIntent.getService(
+            context, requestCode,
+            Intent(context, SafetyService::class.java).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag,
+        )
+
+    fun guardian(context: Context, shake: Boolean, power: Boolean): Notification {
+        val triggers = listOfNotNull("shake".takeIf { shake }, "power button x4".takeIf { power })
+            .joinToString(" / ").ifEmpty { "SOS button" }
+        return NotificationCompat.Builder(context, CHANNEL_GUARDIAN)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Guardian mode is ON")
+            .setContentText("SOS via $triggers")
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setContentIntent(openAppIntent(context))
+            .addAction(0, "SEND SOS", serviceAction(context, SafetyService.ACTION_TRIGGER_SOS, 1))
+            .addAction(0, "Turn off", serviceAction(context, SafetyService.ACTION_STOP, 2))
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    fun sosActive(context: Context, text: String): Notification =
+        NotificationCompat.Builder(context, CHANNEL_SOS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("SOS ACTIVE - sharing live location")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setOngoing(true)
+            .setColor(0xFFD32F2F.toInt())
+            .setColorized(true)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openAppIntent(context))
+            .addAction(0, "I'M SAFE", serviceAction(context, SafetyService.ACTION_CANCEL_SOS, 3))
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+
+    /** Posts a notification only if allowed (POST_NOTIFICATIONS is a runtime permission on 33+). */
+    @SuppressLint("MissingPermission")
+    fun notifyIfAllowed(context: Context, id: Int, notification: Notification) {
+        val allowed = Build.VERSION.SDK_INT < 33 || context.hasPermission(PermissionPolicy.POST_NOTIFICATIONS)
+        if (allowed) NotificationManagerCompat.from(context).notify(id, notification)
+    }
+
+    fun info(context: Context, title: String, text: String) = notifyIfAllowed(
+        context, ID_INFO,
+        NotificationCompat.Builder(context, CHANNEL_INFO)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent(context))
+            .build(),
+    )
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sos_red">#FFD32F2F</color>
+    <color name="sos_red_dark">#FF9A0007</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="ic_launcher_background">#FFD32F2F</color>
+</resources>

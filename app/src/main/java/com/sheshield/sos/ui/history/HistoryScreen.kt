@@ -1,0 +1,107 @@
+package com.sheshield.sos.ui.history
+
+import android.content.Intent
+import android.media.MediaPlayer
+import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sheshield.sos.core.GeoPoint
+import com.sheshield.sos.core.TriggerSource
+import com.sheshield.sos.core.toMapsLink
+import com.sheshield.sos.data.local.SosEventEntity
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+fun HistoryScreen(viewModel: HistoryViewModel) {
+    val events by viewModel.events.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var playingId by remember { mutableStateOf<Long?>(null) }
+    val player = remember { MediaPlayer() }
+
+    // Release the MediaPlayer when this screen leaves composition (avoids a leak LeakCanary would flag).
+    DisposableEffect(Unit) { onDispose { player.release() } }
+
+    fun play(event: SosEventEntity) {
+        val path = event.audioPath ?: return
+        runCatching {
+            player.reset()
+            if (playingId == event.id) { playingId = null; return }
+            player.setDataSource(path)
+            player.setOnCompletionListener { playingId = null }
+            player.prepare()
+            player.start()
+            playingId = event.id
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        if (events.isNotEmpty()) {
+            TextButton(onClick = { viewModel.clear() }, modifier = Modifier.align(Alignment.End)) { Text("Clear history") }
+        }
+        if (events.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No SOS alerts yet. Stay safe!") }
+        }
+        LazyColumn {
+            items(events, key = { it.id }) { e ->
+                ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        val source = runCatching { TriggerSource.valueOf(e.source).label }.getOrDefault(e.source)
+                        Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(e.startedAt)), fontWeight = FontWeight.Bold)
+                        Text("Trigger: $source", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "SMS sent: ${e.smsSent}, failed: ${e.smsFailed} · Call: ${if (e.called) "yes" else "no"} · " +
+                                if (e.syncedToServer) "Synced" else "Not synced",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(if (e.endedAt == null) "Status: ACTIVE" else "Ended: ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.endedAt))}",
+                            style = MaterialTheme.typography.bodySmall)
+                        Row {
+                            if (e.latitude != null && e.longitude != null) {
+                                val link = GeoPoint(e.latitude, e.longitude).toMapsLink()
+                                TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } }) {
+                                    Icon(Icons.Filled.Place, null); Text("Map")
+                                }
+                            }
+                            if (e.audioPath != null && File(e.audioPath).exists()) {
+                                IconButton(onClick = { play(e) }) {
+                                    Icon(if (playingId == e.id) Icons.Filled.Close else Icons.Filled.PlayArrow, "Play recording")
+                                }
+                                Text("Audio evidence", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

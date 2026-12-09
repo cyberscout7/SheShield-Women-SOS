@@ -1,0 +1,163 @@
+# SheShield SOS: Women Safety & Live Location Tracker (Android, Kotlin)
+
+SheShield is a complete Android app, written in Kotlin with Jetpack Compose, that helps a woman in danger alert her trusted people within seconds. A single action sends an **SMS with a live Google Maps link** to saved contacts, **auto-calls 112**, **records audio evidence**, and keeps **sharing live location** from a foreground service until she taps **"I'm safe"**. SMS goes through the SIM, so the core alert **works with no internet**.
+
+It is built as a **Wipro fresher / CoE "Android with Kotlin" capstone**. Every syllabus topic is used in real code (see the [syllabus map](#syllabus--code-map)).
+
+| | |
+|---|---|
+| Min Android | **6.0 Marshmallow (API 23)**, the first version with runtime permissions (~99% of active devices) |
+| Target / compile | **Android 16 (API 36)** |
+| Language / UI | Kotlin 2.2 · Jetpack Compose (Material 3) · Navigation Compose |
+| Architecture | MVVM + Repository · StateFlow · Coroutines/Flow · manual DI (`AppContainer`) |
+| Storage | Room (contacts, SOS history) · DataStore (settings, last location) |
+| Background | Foreground Service (location / microphone / specialUse) · WorkManager |
+| Network | Retrofit + Gson (JSON) · OkHttp logging |
+| Quality | JUnit 4 + kotlinx-coroutines-test · LeakCanary (debug builds) |
+
+---
+
+## Features
+
+### Research: what existing apps do, and what SheShield took from them
+
+| App (agency) | Key idea | Implemented in SheShield as |
+|---|---|---|
+| **Himmat Plus** (Delhi Police) | SOS via button or power-button shortcut; sends location and a short audio/video clip to police and family | Big SOS button, **power button ×4** trigger, **30 s audio clip** recorded during SOS, SMS to contacts, optional **POST to a control-room server** |
+| **T-Safe** (Telangana Police) | Ride monitoring, live-location link shared with family, works by dialling 100/112 even on basic phones | **Safe Journey** check-in timer (auto-SOS if you don't check in), **live-location SMS every N minutes**, everything goes over **plain SMS** so it works offline |
+| **Disha** (Andhra Pradesh) | SOS by **shaking the phone**, nearby help, helplines | **Shake-to-SOS** (accelerometer) in Guardian mode, **helpline directory** |
+| Generic women-safety apps on Play Store | Fake call, widgets, emergency contacts | **Fake incoming call** (scheduled, rings on the lock screen), **home-screen SOS widget**, **launcher shortcuts**, Room-backed **contacts** |
+
+### Full feature list
+1. **SOS button** with a cancellable countdown (0–10 s, configurable) to prevent accidental alerts. Pulsing custom Compose button.
+2. **6 ways to trigger SOS:** button · **shake** · **power button ×4** · **volume-down ×4** (app open) · **home-screen widget** · **launcher shortcut** (long-press the icon).
+3. **SMS to every saved contact** with a Google Maps link, accuracy, time and battery %. Messages are ASCII-only, so the link fits in the first 160-character segment.
+4. **Auto-call 112** (or any number you set) through `TelecomManager.placeCall`, which also works from a background service.
+5. **Audio evidence:** an AAC clip (10–120 s) is saved privately and can be played back from History.
+6. **Live location tracking:** a foreground service streams GPS and sends an **SMS update every N minutes** until "I'm safe". "I'm safe" sends an all-clear SMS.
+7. **Offline-first:** SMS and GPS need no internet. The server alert is queued in **WorkManager** and sent when the network returns.
+8. **Emergency contacts** (Room). Add manually or **pick from the phone book (no READ_CONTACTS permission needed)**. Indian number validation and normalisation, a primary contact (★), and a limit of 10.
+9. **Helplines:** 112, 100, **1091**, **181**, NCW 7827170170, 108, 101, 1930 (cyber crime), 1098, 14567. One tap opens the dialer.
+10. **Fake call:** schedule a realistic incoming call (5 s to 5 min). It uses a full-screen notification so it rings even on the lock screen.
+11. **Safe Journey:** set your destination and ETA. You get a reminder 5 min before the deadline, then an automatic SOS if you don't check in.
+12. **SOS history** with trigger source, SMS count, call status, server-sync status, map link and audio playback.
+13. **Location card** shows coordinates, a street address (reverse-geocoded with Retrofit from OpenStreetMap) and Share / Open-map buttons.
+14. **Settings:** name, message text, countdown, auto-call, emergency number, audio length, update interval, shake sensitivity, triggers and server URL.
+
+---
+
+## Compatibility: how each Android version is handled
+
+| API | Android | What changes | Where it's handled |
+|---|---|---|---|
+| 23 | 6.0 | Runtime permissions | `PermissionPolicy`, `MainActivity.requestPermissions()` |
+| 26 | 8.0 | Notification channels; `startForegroundService` | `NotificationHelper.createChannels`, `ContextCompat.startForegroundService` |
+| 27 | 8.1 | `setShowWhenLocked` / `setTurnScreenOn` | `FakeCallActivity.showOverLockScreen()` (window flags below 27) |
+| 29 | 10 | FGS types; background activity starts blocked | `SafetyService.foregroundTypes()`; full-screen-intent fake call; `TelecomManager.placeCall` |
+| 30 | 11 | Microphone FGS type; package visibility | `FOREGROUND_SERVICE_TYPE_MICROPHONE`; `<queries>` in manifest |
+| 31 | 12 | `PendingIntent` mutability; FGS start from background restricted; new `SmsManager`/`MediaRecorder` constructors | `FLAG_IMMUTABLE` everywhere; `SafetyService.send()` catches and falls back; `SmsSender`, `AudioRecorder` |
+| 33 | 13 | `POST_NOTIFICATIONS` runtime permission; receiver export flags | `PermissionPolicy`, `NotificationHelper.notifyIfAllowed`, `ContextCompat.registerReceiver(..., RECEIVER_NOT_EXPORTED)` |
+| 34 | 14 | Typed FGS permissions; `specialUse`; no location/mic FGS from BOOT_COMPLETED | Manifest `FOREGROUND_SERVICE_*`; `BootReceiver` only posts a reminder |
+| 35–36 | 15–16 | Edge-to-edge enforced | `enableEdgeToEdge()` + Scaffold insets |
+
+**No background-location permission is requested.** The foreground service (type `location`) is started while the app is visible, which keeps "while-in-use" access when the screen turns off. This is simpler for users and avoids Play Store background-location review.
+
+Devices **without Google Play services** (Huawei, AOSP) fall back from the Fused Location Provider to `LocationManager` (`LocationTracker`).
+
+---
+
+## Syllabus → code map
+
+| # | Syllabus topic | Where to look |
+|---|---|---|
+| 1 | Android Studio, project structure, Gradle | `settings.gradle.kts`, `gradle/libs.versions.toml` (version catalog), `app/build.gradle.kts` |
+| 2 | Kotlin basics: types, null safety, collections, enums, classes | `core/PhoneValidator.kt` (`when`, `Regex`, null-safe calls), `core/SosState.kt` (`enum class TriggerSource`), `ui/helplines/HelplinesScreen.kt` (`groupBy`, `Map`), `data/local/Entities.kt` (data classes) |
+| 3 | Lambdas, **scope functions**, exceptions, extensions, **sealed classes**, **generics**, visibility | `core/Outcome.kt` (sealed + generic `Outcome<out T>`, inline `map`, `outcomeOf`), `core/SosState.kt` (sealed `SosState`), `ui/navigation/Screen.kt` (sealed routes), `core/Extensions.kt` + `toMapsLink()` (extensions), `apply/also/let/run` in `AppDatabase`, `NetworkModule`, `ReverseGeocodeResponse.shortAddress()`, `SosStateHolder` (`internal` setters), `ShakeDetector(onShake: () -> Unit)` |
+| 3 | **Coroutines & Flow** | `SmsSender.sendToAll` (`supervisorScope` + `async/awaitAll`), `LocationTracker.updates` (`callbackFlow` + `awaitClose`), `withTimeoutOrNull`, `CoroutineExceptionHandler` in `SafetyService`, `combine`/`stateIn` in `SosViewModel` |
+| 5 | **MVVM**, App & View lifecycle | `ui/*/…ViewModel.kt` + `data/repository/Repositories.kt`; `core/LifecycleLogger.kt` attached to `ProcessLifecycleOwner`, `MainActivity`, `FakeCallActivity` (watch Logcat tag `Lifecycle`) |
+| 6 | Multithreading, Executors, Dispatchers, **WorkManager** | `AudioRecorder` (`ScheduledExecutorService`), `Dispatchers.IO` in `SmsSender`/`RemoteRepository`, `work/AlertSyncWorker.kt` (network constraint + exponential backoff), `SafeJourneyWorker`, `FakeCallWorker` |
+| 7 | **Retrofit + JSON** | `data/remote/Apis.kt` (`@POST @Url` + `@Body`, `@GET @Query`), `data/remote/dto/Dtos.kt` (`@SerializedName`), interceptors |
+| 8 | **Jetpack Compose**: state, layouts, components, Navigation, ViewModel, StateFlow | `ui/navigation/AppNavHost.kt` (NavHost, bottom bar, nested routes), `ui/components/SosButton.kt` (custom composable, Canvas, infinite animation), `collectAsStateWithLifecycle`, `rememberSaveable`, `LaunchedEffect`, `DisposableEffect` |
+| 9 | Manifest configuration | `AndroidManifest.xml`: permissions, `uses-feature required=false`, FGS types + `specialUse` property, `<queries>`, widget, shortcuts, `showWhenLocked`, WorkManager initializer removal |
+| 10 | **JUnit** | `app/src/test/…`: **38 tests** covering phone validation, SMS text, power/volume/shake gesture detection, the per-API permission matrix, `Outcome`, and the contacts repository + ViewModel using a fake DAO and `Dispatchers.setMain` |
+| 11 | **LeakCanary** / Profiler | `debugImplementation(libs.leakcanary)`. Nothing else to set up: install the debug APK and a "Leaks" launcher icon appears. Leak-safe choices: `AppContainer` holds only the application context, the `MediaPlayer` is released in `DisposableEffect`, and receivers and sensors are unregistered in `onDestroy` |
+
+---
+
+## Project structure
+
+```
+app/src/main/java/com/sheshield/sos/
+├── SheShieldApp.kt            Application, WorkManager config, AppContainer
+├── di/AppContainer.kt         manual dependency injection
+├── core/                      pure Kotlin logic (unit-tested): Outcome, SosState, PhoneValidator,
+│                              SosMessageBuilder, PressPatternDetector, ShakeCounter, PermissionPolicy
+├── data/
+│   ├── local/                 Room: entities, DAOs, AppDatabase
+│   ├── settings/              DataStore: UserSettings, JourneyState, last location
+│   ├── remote/                Retrofit APIs + DTOs
+│   └── repository/            ContactRepository, HistoryRepository, RemoteRepository
+├── location/LocationTracker   Fused + LocationManager fallback, callbackFlow
+├── sos/                       SosEngine (orchestrator), SmsSender, EmergencyCaller, AudioRecorder
+├── service/                   SafetyService (FGS), ShakeDetector, NotificationHelper, SosStateHolder
+├── work/                      AlertSyncWorker, SafeJourneyWorker, FakeCallWorker
+├── receiver/BootReceiver      widget/SosWidgetProvider
+└── ui/                        MainActivity, FakeCallActivity, theme, navigation, home, contacts,
+                               helplines, history, settings, fakecall, journey
+```
+
+**SOS flow (`SosEngine.trigger`)**
+1. Get a GPS fix (12 s timeout, otherwise the last known location).
+2. Write the event to Room.
+3. Send SMS to all contacts in parallel.
+4. Auto-call 112.
+5. Queue the server alert in WorkManager.
+
+After that, `SafetyService` records audio and sends live-location SMS updates until "I'm safe".
+
+---
+
+## Build & run
+
+### Android Studio (recommended)
+1. Install **Android Studio** (Narwhal or newer) with **JDK 17+**.
+2. **File → Open** this folder and let Gradle sync. Android SDK 36 downloads automatically.
+3. Plug in a phone with USB debugging enabled, or start an emulator (API 23+), then press **Run ▶**.
+
+### Command line
+```bash
+./gradlew testDebugUnitTest     # run the 38 JUnit tests
+./gradlew assembleDebug         # → app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+### GitHub Actions
+Every push runs `.github/workflows/android.yml`: unit tests, then the debug and release APKs. Download them from the run's **Artifacts** section (`SheShield-apk`).
+
+### First-run checklist
+1. Allow the permissions (location, SMS, phone, microphone, and notifications on Android 13+).
+2. Enter your name on the welcome dialog.
+3. **Contacts → Add** at least one trusted number.
+4. Turn on **Guardian mode** on Home to use shake / power-button SOS.
+5. Optional: long-press the home screen, open **Widgets → SheShield SOS**, and add the widget.
+
+### Testing safely
+- Set **Settings → Emergency number** to a friend's number, or turn off **Auto-call**, while testing. **Don't call 112 for tests.**
+- On an emulator, set a location under *Extended controls → Location*. To test shake, use *Virtual sensors → Accelerometer*.
+- Check **Logcat** with the filters `SosEngine`, `SafetyService`, `Lifecycle` and `OkHttp`.
+- The default alert server is `https://httpbin.org/post`, which echoes your JSON back. You can see the request and response in Logcat under the `OkHttp` tag.
+
+---
+
+## Notes & limitations
+- **Play Store policy:** `SEND_SMS` and `CALL_PHONE` are restricted permissions on Google Play. A Play release would need a policy declaration, or would have to switch to opening the SMS app (`ACTION_SENDTO`). Sideloaded and debug builds work as shown.
+- **Power-button detection** counts screen on/off events, so it only works while Guardian mode is running. Some OEM ROMs (MIUI, ColorOS) kill background services, so ask users to disable battery optimisation for the app.
+- **Volume-key trigger** works only while the app is open. Android does not deliver volume keys to apps in the background without an Accessibility Service, which was deliberately not used.
+- After a reboot, Android 14+ doesn't allow restarting a location or microphone service, so the app shows a reminder notification instead.
+- Helpline numbers are national (India) numbers verified at the time of writing. State-specific numbers can be added in `Helplines.all`.
+
+## Ideas for extension
+Video evidence (CameraX) · Firebase backend with a web dashboard for live tracking · nearby police stations (Maps SDK / Places) · Wear OS SOS tile · voice keyword trigger · multi-language UI (Hindi, Telugu, Odia).
+
+---
+*Educational project for the Wipro CoE "Android with Kotlin" track. Not affiliated with any police department or with the apps referenced above.*
