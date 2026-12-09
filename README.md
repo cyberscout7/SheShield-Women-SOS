@@ -136,7 +136,7 @@ Real screenshots from the app running on an Android 14 emulator (captured automa
 
 ---
 
-## ✨ Features
+## Features
 
 ### Research: what existing apps do, and what SheShield took from them
 
@@ -175,7 +175,7 @@ Real screenshots from the app running on an Android 14 emulator (captured automa
 
 ---
 
-## 📲 Compatibility: how each Android version is handled
+## Compatibility: how each Android version is handled
 
 | API | Android | What changes | Where it's handled |
 |---|---|---|---|
@@ -197,7 +197,7 @@ Devices **without Google Play services** (Huawei, AOSP) fall back from the Fused
 
 <a id="syllabus--code-map"></a>
 
-## 📚 Syllabus → code map
+## Syllabus → code map
 
 | # | Syllabus topic | Where to look |
 |---|---|---|
