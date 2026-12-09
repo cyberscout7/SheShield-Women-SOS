@@ -18,6 +18,85 @@ It is built as a **Wipro fresher / CoE "Android with Kotlin" capstone**. Every s
 
 ---
 
+## How it works
+
+### From danger to help, in seconds
+
+```mermaid
+flowchart TD
+    A([She is in danger]) --> T{How is SOS started?}
+    T -->|Tap SOS button| C
+    T -->|Shake phone<br/>app closed, screen locked| C
+    T -->|Power button x3| C
+    T -->|Volume-down x4<br/>app closed| C
+    T -->|Widget / shortcut| C
+    T -->|Safe Journey<br/>missed check-in| C
+    C[3 s countdown<br/>tap Cancel if false alarm] --> S[["SafetyService starts<br/>(foreground, survives app close)"]]
+    S --> L[Get GPS fix<br/>last 2 min or wait max 5 s]
+    L --> M[SMS with Google Maps link<br/>to ALL contacts]
+    S --> SI[Loud siren + vibration<br/>full alarm volume]
+    S --> CA[Auto-call contacts one by one<br/>fixed SIM, no SIM popup]
+    S --> EV[Evidence]
+    EV --> P[Photos: back + front camera]
+    EV --> V[Video: back then front<br/>with sound + location]
+    EV --> AU[Audio: noise-cancelled mic<br/>siren paused in gaps]
+    P & V & AU --> SH[History + one-tap WhatsApp<br/>+ auto upload to server]
+    M --> LT{Still moving?}
+    LT -->|moved 100 m or<br/>every N min| M2[Live location SMS<br/>to ALL contacts] --> LT
+    LT -->|taps I'M SAFE| OK([All-clear SMS to contacts])
+    S -.->|attacker opens power menu<br/>or shuts down| PO[SMS: phone being switched off<br/>+ last location]
+    PO -.->|phone restarts| RB[SMS before unlock<br/>then tracking resumes]
+```
+
+### Architecture (MVVM)
+
+```mermaid
+flowchart LR
+    subgraph UI["UI layer: Jetpack Compose"]
+        H[Home] --- CT[Contacts] --- HI[History] --- SE[Settings] --- SU[Safety setup]
+    end
+    subgraph VM["ViewModels (StateFlow)"]
+        SVM[SosViewModel]
+        CVM[ContactsViewModel]
+        HVM[HistoryViewModel]
+        STVM[SettingsViewModel]
+    end
+    subgraph DATA["Data layer: repositories"]
+        CR[(Room: contacts,<br/>SOS history)]
+        DS[(DataStore:<br/>settings)]
+        API[Retrofit: alert server,<br/>reverse geocoding]
+    end
+    subgraph BG["Background"]
+        FS[SafetyService<br/>foreground]
+        AS[VolumeKeyService<br/>accessibility]
+        WM[WorkManager:<br/>sync, upload, journey]
+        BR[BootReceiver]
+    end
+    subgraph DEV["Phone hardware"]
+        GPS[GPS] 
+        SMS[SMS / Calls]
+        CAM[CameraX + Mic]
+        SEN[Accelerometer]
+    end
+    UI --> VM --> DATA
+    VM --> FS
+    AS --> FS
+    BR --> FS
+    FS --> SosEngine[SosEngine] --> DATA
+    SosEngine --> SMS
+    FS --> GPS & CAM & SEN
+    FS --> WM --> API
+    FS -. SosStateHolder StateFlow .-> VM
+```
+
+## Screenshots
+
+Real screenshots from the app running on an Android 14 emulator (captured automatically by `.github/workflows/screenshots.yml`).
+
+SCREENSHOT_TABLE
+
+---
+
 ## Features
 
 ### Research: what existing apps do, and what SheShield took from them
