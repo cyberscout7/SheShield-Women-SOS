@@ -18,6 +18,7 @@ object PermissionPolicy {
     const val SEND_SMS = "android.permission.SEND_SMS"
     const val CALL_PHONE = "android.permission.CALL_PHONE"
     const val RECORD_AUDIO = "android.permission.RECORD_AUDIO"
+    const val CAMERA = "android.permission.CAMERA"
     const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
 
     data class PermissionInfo(val permission: String, val title: String, val why: String, val critical: Boolean)
@@ -29,6 +30,7 @@ object PermissionPolicy {
         add(PermissionInfo(SEND_SMS, "Send SMS", "Alert contacts even without internet", critical = true))
         add(PermissionInfo(CALL_PHONE, "Phone calls", "Auto-dial 112 during an SOS", critical = false))
         add(PermissionInfo(RECORD_AUDIO, "Microphone", "Record audio evidence during an SOS", critical = false))
+        add(PermissionInfo(CAMERA, "Camera", "Capture photo and video evidence during an SOS", critical = false))
         if (sdkInt >= 33) {
             add(PermissionInfo(POST_NOTIFICATIONS, "Notifications", "Show Guardian / SOS status and fake calls", critical = false))
         }

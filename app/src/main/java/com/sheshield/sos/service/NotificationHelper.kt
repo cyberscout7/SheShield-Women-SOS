@@ -26,6 +26,7 @@ object NotificationHelper {
     const val ID_SERVICE = 1001
     const val ID_FAKE_CALL = 1002
     const val ID_INFO = 1003
+    const val ID_EVIDENCE = 1004
 
     /** Channels exist only on API 26+; on 23-25 this is a no-op (priority is used instead). */
     fun createChannels(context: Context) {
@@ -99,6 +100,29 @@ object NotificationHelper {
     fun notifyIfAllowed(context: Context, id: Int, notification: Notification) {
         val allowed = Build.VERSION.SDK_INT < 33 || context.hasPermission(PermissionPolicy.POST_NOTIFICATIONS)
         if (allowed) NotificationManagerCompat.from(context).notify(id, notification)
+    }
+
+    /** One tap -> share sheet (WhatsApp / MMS / email) with all photos and the video. */
+    fun evidenceReady(context: Context, files: List<java.io.File>) {
+        val photos = files.count { it.extension == "jpg" }
+        val videos = files.count { it.extension == "mp4" }
+        val share = PendingIntent.getActivity(
+            context, 5,
+            com.sheshield.sos.sos.EvidenceShare.shareIntent(context, files, "SOS evidence. I need help!"),
+            PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag,
+        )
+        notifyIfAllowed(
+            context, ID_EVIDENCE,
+            NotificationCompat.Builder(context, CHANNEL_SOS)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle("Evidence captured: $photos photo(s), $videos video")
+                .setContentText("Saved in SOS History. Tap to send to your contacts on WhatsApp / MMS.")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(share)
+                .addAction(0, "SEND TO CONTACTS", share)
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 
     fun info(context: Context, title: String, text: String) = notifyIfAllowed(

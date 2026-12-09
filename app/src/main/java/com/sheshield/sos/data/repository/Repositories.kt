@@ -63,6 +63,7 @@ class HistoryRepository(private val dao: SosEventDao) {
     suspend fun latestOpen() = dao.latestOpen()
     suspend fun closeAll(now: Long = System.currentTimeMillis()) = dao.closeOpenEvents(now)
     suspend fun clear() = dao.clear()
+    suspend fun setMedia(id: Long, paths: List<String>) = dao.setMedia(id, paths.joinToString("|"))
 }
 
 class RemoteRepository(private val alertApi: AlertApi, private val geocodeApi: GeocodeApi) {

@@ -20,6 +20,7 @@ class PermissionPolicyTest {
             assertTrue(PermissionPolicy.SEND_SMS in p)
             assertTrue(PermissionPolicy.CALL_PHONE in p)
             assertTrue(PermissionPolicy.RECORD_AUDIO in p)
+            assertTrue(PermissionPolicy.CAMERA in p)
             assertFalse("sdk $sdk", PermissionPolicy.POST_NOTIFICATIONS in p)
         }
     }
@@ -43,7 +44,7 @@ class PermissionPolicyTest {
         val granted = setOf(PermissionPolicy.FINE_LOCATION, PermissionPolicy.COARSE_LOCATION, PermissionPolicy.SEND_SMS)
         val missing = PermissionPolicy.missing(34) { it in granted }.map { it.permission }
         assertEquals(
-            listOf(PermissionPolicy.CALL_PHONE, PermissionPolicy.RECORD_AUDIO, PermissionPolicy.POST_NOTIFICATIONS),
+            listOf(PermissionPolicy.CALL_PHONE, PermissionPolicy.RECORD_AUDIO, PermissionPolicy.CAMERA, PermissionPolicy.POST_NOTIFICATIONS),
             missing,
         )
     }

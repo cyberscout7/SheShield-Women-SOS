@@ -53,6 +53,9 @@ interface SosEventDao {
     @Query("SELECT * FROM sos_events WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
     suspend fun latestOpen(): SosEventEntity?
 
+    @Query("UPDATE sos_events SET mediaPaths = :paths WHERE id = :id")
+    suspend fun setMedia(id: Long, paths: String)
+
     @Query("DELETE FROM sos_events")
     suspend fun clear()
 }

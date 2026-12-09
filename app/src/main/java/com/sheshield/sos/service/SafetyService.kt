@@ -26,6 +26,7 @@ import com.sheshield.sos.core.hasLocationPermission
 import com.sheshield.sos.core.hasPermission
 import com.sheshield.sos.core.toMapsLink
 import com.sheshield.sos.data.settings.UserSettings
+import com.sheshield.sos.work.EvidenceUploadWorker
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -163,6 +164,7 @@ class SafetyService : LifecycleService() {
             }
 
             SosStateHolder.set(SosState.Active(source, startedAt, result.smsSent, result.smsFailed, link, recording))
+            if (settings.captureEvidence) captureEvidence(result.eventId)
             val text = buildString {
                 append(if (result.noContacts) "No contacts saved! " else "SMS sent to ${result.smsSent} contact(s). ")
                 result.calledNumber?.let { append("Calling $it. ") }
@@ -170,6 +172,17 @@ class SafetyService : LifecycleService() {
             }
             updateNotification(NotificationHelper.sosActive(this@SafetyService, text))
             startLiveTracking(result.location)
+        }
+    }
+
+    /** Photos (back + front) and a short silent video, stored and queued for upload. */
+    private fun captureEvidence(eventId: Long) {
+        lifecycleScope.launch(errorHandler) {
+            val files = container.evidenceCamera.capture(this@SafetyService, settings.videoSeconds)
+            if (files.isEmpty()) return@launch
+            container.history.setMedia(eventId, files.map { it.absolutePath })
+            EvidenceUploadWorker.enqueue(this@SafetyService, eventId)
+            NotificationHelper.evidenceReady(this@SafetyService, files)
         }
     }
 
@@ -236,6 +249,9 @@ class SafetyService : LifecycleService() {
         if (hasLocationPermission()) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         if (sdk >= 30 && hasPermission(PermissionPolicy.RECORD_AUDIO)) {
             types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        }
+        if (sdk >= 30 && hasPermission(PermissionPolicy.CAMERA)) {
+            types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
         }
         if (PermissionPolicy.supportsSpecialUseFgs(sdk)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         return types

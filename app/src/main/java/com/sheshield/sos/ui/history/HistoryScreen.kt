@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +38,7 @@ import com.sheshield.sos.core.GeoPoint
 import com.sheshield.sos.core.TriggerSource
 import com.sheshield.sos.core.toMapsLink
 import com.sheshield.sos.data.local.SosEventEntity
+import com.sheshield.sos.sos.EvidenceShare
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
@@ -85,6 +87,24 @@ fun HistoryScreen(viewModel: HistoryViewModel) {
                         )
                         Text(if (e.endedAt == null) "Status: ACTIVE" else "Ended: ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.endedAt))}",
                             style = MaterialTheme.typography.bodySmall)
+                        val evidence = EvidenceShare.files(e.mediaPaths)
+                        if (evidence.isNotEmpty()) {
+                            Text(
+                                "Evidence: ${evidence.count { it.extension == "jpg" }} photo(s), ${evidence.count { it.extension == "mp4" }} video",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Row {
+                                evidence.forEach { f ->
+                                    TextButton(onClick = { runCatching { context.startActivity(EvidenceShare.viewIntent(context, f)) } }) {
+                                        Text(if (f.extension == "mp4") "Video" else if (f.name.contains("front")) "Front" else "Back")
+                                    }
+                                }
+                            }
+                            TextButton(onClick = {
+                                val all = evidence + listOfNotNull(e.audioPath?.let(::File)?.takeIf { it.exists() })
+                                runCatching { context.startActivity(EvidenceShare.shareIntent(context, all, "SOS evidence")) }
+                            }) { Icon(Icons.Filled.Share, null); Text(" Send evidence") }
+                        }
                         Row {
                             if (e.latitude != null && e.longitude != null) {
                                 val link = GeoPoint(e.latitude, e.longitude).toMapsLink()

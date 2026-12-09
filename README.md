@@ -11,7 +11,8 @@ It is built as a **Wipro fresher / CoE "Android with Kotlin" capstone**. Every s
 | Language / UI | Kotlin 2.2 · Jetpack Compose (Material 3) · Navigation Compose |
 | Architecture | MVVM + Repository · StateFlow · Coroutines/Flow · manual DI (`AppContainer`) |
 | Storage | Room (contacts, SOS history) · DataStore (settings, last location) |
-| Background | Foreground Service (location / microphone / specialUse) · WorkManager |
+| Background | Foreground Service (location / microphone / camera / specialUse) · WorkManager |
+| Camera | CameraX (ImageCapture + VideoCapture, no preview) |
 | Network | Retrofit + Gson (JSON) · OkHttp logging |
 | Quality | JUnit 4 + kotlinx-coroutines-test · LeakCanary (debug builds) |
 
@@ -33,7 +34,9 @@ It is built as a **Wipro fresher / CoE "Android with Kotlin" capstone**. Every s
 2. **6 ways to trigger SOS:** button · **shake** · **power button ×3** · **volume-down ×4** (app open) · **home-screen widget** · **launcher shortcut** (long-press the icon).
 3. **SMS to every saved contact** with a Google Maps link, accuracy, time and battery %. Messages are ASCII-only, so the link fits in the first 160-character segment.
 4. **Auto-call your primary emergency contact** (or 112, selectable) through `TelecomManager.placeCall`, which also works from a background service.
-5. **Audio evidence:** an AAC clip (10–120 s) is saved privately and can be played back from History.
+5. **Photo + video evidence:** during an SOS, CameraX silently takes a photo with the back camera and one with the front camera, then records a short video (15 s by default, no sound because the mic is already recording audio). Files are stored in SOS History. They're **uploaded automatically** (multipart Retrofit + WorkManager) to the alert server once the phone is online, and a notification lets you **send them to contacts in one tap** via WhatsApp, MMS or email.
+   > Why not inside the SMS? Plain SMS only carries text. Sending MMS silently needs the app to be the default SMS app, and WhatsApp has no API to send without a tap. So the SMS carries the live-location link, while photos and video go to the server automatically and to contacts through the one-tap share.
+5b. **Audio evidence:** an AAC clip (10–120 s) is saved privately and can be played back from History.
 6. **Live location tracking:** a foreground service streams GPS and sends an **SMS update every N minutes** to ALL emergency contacts: a new SMS whenever she moves 100 m+ (max once a minute) plus a heartbeat every N minutes, until "I'm safe". "I'm safe" sends an all-clear SMS.
 7. **Offline-first:** SMS and GPS need no internet. The server alert is queued in **WorkManager** and sent when the network returns.
 8. **Emergency contacts** (Room). Add manually or **pick from the phone book (no READ_CONTACTS permission needed)**. Indian number validation and normalisation, a primary contact (★), and a limit of 10.

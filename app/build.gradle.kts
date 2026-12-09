@@ -86,6 +86,12 @@ dependencies {
     // Background work
     implementation(libs.androidx.work.runtime.ktx)
 
+    // CameraX: silent photo + video evidence during SOS (no preview needed)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.video)
+
     // Location + coroutines
     implementation(libs.play.services.location)
     implementation(libs.kotlinx.coroutines.android)

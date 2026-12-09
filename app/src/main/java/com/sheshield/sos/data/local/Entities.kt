@@ -25,5 +25,7 @@ data class SosEventEntity(
     val smsFailed: Int = 0,
     val called: Boolean = false,
     val audioPath: String? = null,
+    /** Photo / video evidence file paths, separated by '|'. */
+    val mediaPaths: String = "",
     val syncedToServer: Boolean = false,
 )

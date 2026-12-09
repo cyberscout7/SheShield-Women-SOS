@@ -71,6 +71,8 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
         SwitchRow("Loud siren + vibration on SOS", s.sirenEnabled) { v -> viewModel.update { it.copy(sirenEnabled = v) } }
         SliderRow("Siren length", s.sirenSeconds, 10..120, "s", steps = 10) { v -> viewModel.update { it.copy(sirenSeconds = v) } }
+        SwitchRow("Capture photos + video evidence", s.captureEvidence) { v -> viewModel.update { it.copy(captureEvidence = v) } }
+        SliderRow("Video length", s.videoSeconds, 0..60, "s", steps = 11) { v -> viewModel.update { it.copy(videoSeconds = v) } }
         SwitchRow("Record audio evidence", s.recordAudio) { v -> viewModel.update { it.copy(recordAudio = v) } }
         SliderRow("Audio clip length", s.audioSeconds, 10..120, "s", steps = 10) { v -> viewModel.update { it.copy(audioSeconds = v) } }
         SliderRow("Live location SMS every", s.locationUpdateMinutes, 1..15, " min") { v -> viewModel.update { it.copy(locationUpdateMinutes = v) } }

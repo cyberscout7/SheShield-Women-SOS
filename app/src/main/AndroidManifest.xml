@@ -8,6 +8,7 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
 
     <!-- Network (Retrofit: alert sync + reverse geocoding) -->
@@ -23,6 +24,7 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
@@ -30,6 +32,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Notifications (runtime permission on API 33+) and fake-call full screen UI -->
@@ -91,15 +94,27 @@
         <!-- Guardian / SOS foreground service.
              location   -> live location sharing
              microphone -> SOS audio evidence
+             camera     -> SOS photo / video evidence
              specialUse -> always-on shake & power-button trigger listener (API 34+) -->
         <service
             android:name=".service.SafetyService"
             android:exported="false"
-            android:foregroundServiceType="location|microphone|specialUse">
+            android:foregroundServiceType="location|microphone|camera|specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Personal safety: listens for shake and power-button SOS gestures while the user has enabled Guardian mode." />
         </service>
+
+        <!-- Shares evidence photos/videos (content:// URIs) with WhatsApp, SMS/MMS, email... -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <receiver
             android:name=".receiver.BootReceiver"

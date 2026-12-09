@@ -30,6 +30,8 @@ data class UserSettings(
     val callTarget: CallTarget = CallTarget.PRIMARY_CONTACT,
     val sirenEnabled: Boolean = true,
     val sirenSeconds: Int = 60,
+    val captureEvidence: Boolean = true,
+    val videoSeconds: Int = 15,
     val recordAudio: Boolean = true,
     val audioSeconds: Int = 30,
     val locationUpdateMinutes: Int = 2,
@@ -56,6 +58,8 @@ class SettingsRepository(private val context: Context) {
         val CALL_TARGET = stringPreferencesKey("call_target")
         val SIREN = booleanPreferencesKey("siren")
         val SIREN_SECONDS = intPreferencesKey("siren_seconds")
+        val CAPTURE = booleanPreferencesKey("capture_evidence")
+        val VIDEO_SECONDS = intPreferencesKey("video_seconds")
         val RECORD_AUDIO = booleanPreferencesKey("record_audio")
         val AUDIO_SECONDS = intPreferencesKey("audio_seconds")
         val UPDATE_MIN = intPreferencesKey("update_minutes")
@@ -87,6 +91,8 @@ class SettingsRepository(private val context: Context) {
             callTarget = p[Keys.CALL_TARGET]?.let { v -> CallTarget.entries.firstOrNull { it.name == v } } ?: d.callTarget,
             sirenEnabled = p[Keys.SIREN] ?: d.sirenEnabled,
             sirenSeconds = p[Keys.SIREN_SECONDS] ?: d.sirenSeconds,
+            captureEvidence = p[Keys.CAPTURE] ?: d.captureEvidence,
+            videoSeconds = p[Keys.VIDEO_SECONDS] ?: d.videoSeconds,
             recordAudio = p[Keys.RECORD_AUDIO] ?: d.recordAudio,
             audioSeconds = p[Keys.AUDIO_SECONDS] ?: d.audioSeconds,
             locationUpdateMinutes = p[Keys.UPDATE_MIN] ?: d.locationUpdateMinutes,
@@ -126,6 +132,8 @@ class SettingsRepository(private val context: Context) {
             p[Keys.CALL_TARGET] = s.callTarget.name
             p[Keys.SIREN] = s.sirenEnabled
             p[Keys.SIREN_SECONDS] = s.sirenSeconds.coerceIn(10, 300)
+            p[Keys.CAPTURE] = s.captureEvidence
+            p[Keys.VIDEO_SECONDS] = s.videoSeconds.coerceIn(0, 60)
             p[Keys.RECORD_AUDIO] = s.recordAudio
             p[Keys.AUDIO_SECONDS] = s.audioSeconds.coerceIn(10, 300)
             p[Keys.UPDATE_MIN] = s.locationUpdateMinutes.coerceIn(1, 30)
