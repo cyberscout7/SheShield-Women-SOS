@@ -319,26 +319,6 @@ Until SMS is unlocked, an SOS opens your SMS app with every contact and the loca
 ### Step 6: Test it safely
 Do one real test with a friend before you rely on it. See [Testing safely](#testing-safely) below, and don't test with 112.
 
-### Step 7 (optional): Sign with your own key
-The release APK is signed with the debug key so it installs out of the box. For a real release, use your own key:
-1. Android Studio → **Build → Generate Signed App Bundle / APK → Create new...** and save the `.jks` file **outside** the project folder. Back it up: if you lose it you can never update the app.
-2. Create `keystore.properties` in the project root (it is git-ignored, never commit it):
-   ```properties
-   storeFile=../keys/sheshield-release.jks
-   storePassword=YOUR_STORE_PASSWORD
-   keyAlias=sheshield
-   keyPassword=YOUR_KEY_PASSWORD
-   ```
-3. Run `./gradlew assembleRelease` or `bundleRelease`. Gradle uses your key automatically when this file exists.
-
-### Step 8 (optional): Publish on Google Play
-1. Create a [Play Console](https://play.google.com/console) developer account (one-time US$25 fee and identity verification).
-2. **Create app**, fill in the store listing, the privacy policy URL, **Data safety** (location, contacts, audio, photos and video are collected and shared with the user's chosen contacts), and the content rating.
-3. Build an **App Bundle** (`./gradlew bundleRelease`) signed with your key, and enrol in **Play App Signing**.
-4. New personal developer accounts must first run a **closed test with at least 12 testers for 14 days** before production access ([Google's rules](https://support.google.com/googleplay/android-developer/answer/14151465)).
-5. **Restricted permissions:** Play only lets `SEND_SMS` and `CALL_PHONE` through a Permissions Declaration, and an app that isn't the default SMS app is often refused. For Play, plan a variant that opens the SMS app pre-filled (the fallback already in `SmsSender.openComposer`) instead of sending silently. Also declare the accessibility service use and the `specialUse` foreground service.
-6. The app already targets API 36, which meets Play's [target API requirement](https://developer.android.com/google/play/requirements/target-sdk).
-
 ### Testing safely
 - Set **Settings → Emergency number** to a friend's number, or turn off **Auto-call**, while testing. **Don't call 112 for tests.**
 - On an emulator, set a location under *Extended controls → Location*. To test shake, use *Virtual sensors → Accelerometer*.
@@ -348,7 +328,6 @@ The release APK is signed with the debug key so it installs out of the box. For 
 ---
 
 ## ⚠️ Notes & limitations
-- **Play Store policy:** `SEND_SMS` and `CALL_PHONE` are restricted permissions on Google Play. A Play release would need a policy declaration, or would have to switch to opening the SMS app (`ACTION_SENDTO`). Sideloaded and debug builds work as shown.
 - **Power-button detection** counts screen on/off events, so it only works while Guardian mode is running. Some OEM ROMs (MIUI, ColorOS) kill background services, so ask users to disable battery optimisation for the app.
 - **APK installed from a file (WhatsApp, Files, browser):** Android 13+ treats SMS and Accessibility as *restricted settings* for such apps and shows "App was denied access". Installs from Android Studio / ADB are exempt, which is why SMS worked there. Fix once: **App info → ⋮ → Allow restricted settings**, then allow SMS. The Safety setup screen walks through this. Until it's fixed, every SOS opens the SMS app (and a notification) with all contacts and the location link filled in, so one tap on Send still alerts everyone, and History shows why the SMS failed.
 - **Volume-key trigger with the app closed** needs the SheShield accessibility service. On Android 13+ a sideloaded APK must first get **App info → ⋮ → Allow restricted settings**.
