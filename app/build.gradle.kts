@@ -20,6 +20,20 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    // Optional: your own release key. Create keystore.properties in the project root
+    // (never commit it; see the Deployment guide in README.md). Without it the
+    // release APK is signed with the debug key so it still installs.
+    val keystoreFile = rootProject.file("keystore.properties")
+    val releaseSigning = if (keystoreFile.exists()) {
+        val props = java.util.Properties().apply { keystoreFile.inputStream().use { load(it) } }
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(props.getProperty("storeFile"))
+            storePassword = props.getProperty("storePassword")
+            keyAlias = props.getProperty("keyAlias")
+            keyPassword = props.getProperty("keyPassword")
+        }
+    } else null
+
     buildTypes {
         release {
             // R8 shrinks + optimises the code: the release APK starts faster and scrolls
@@ -27,9 +41,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so the release APK installs out of the box.
-            // Replace with your own keystore before publishing to Play Store.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = releaseSigning ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

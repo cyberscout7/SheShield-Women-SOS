@@ -211,30 +211,84 @@ After that, `SafetyService` records audio and sends live-location SMS updates un
 
 ---
 
-## Build & run
+## Deployment guide (step by step)
 
-### Android Studio (recommended)
-1. Install **Android Studio** (Narwhal or newer) with **JDK 17+**.
-2. **File → Open** this folder and let Gradle sync. Android SDK 36 downloads automatically.
-3. Plug in a phone with USB debugging enabled, or start an emulator (API 23+), then press **Run ▶**.
+Pick **one** of the two build routes in step 2. Route A needs a computer with Android Studio, route B needs only a browser.
 
-### Command line
+### Step 1: Get the code
+- **Git:** `git clone https://github.com/cyberscout7/SheShield-Women-SOS.git`
+- **Or the zip:** download it and extract it to a short path without spaces, for example `C:\Projects\SheShield` (long Windows paths break Gradle).
+
+### Step 2A: Build with Android Studio
+1. Install **Android Studio** (Narwhal 2025.1 or newer). It ships with JDK 17+, which this project needs.
+2. **File → Open** and choose the project folder (the one that contains `settings.gradle.kts`). Click **Trust Project**.
+3. Wait for **Gradle sync** to finish (first time: 5–15 minutes, it downloads Android SDK 36 and the libraries). If it asks to install a missing SDK platform, click **Install**.
+4. Build the APK:
+   - **Build → Generate App Bundles or APKs → Generate APKs**, or
+   - in the Terminal tab: `./gradlew assembleRelease` (Windows: `gradlew.bat assembleRelease`)
+5. The APK is at `app/build/outputs/apk/release/app-release.apk`. Use **release** for everyday use: it's smaller and smoother. The debug APK (`assembleDebug`) includes LeakCanary and is meant for development.
+6. **Optional, straight to the phone:** turn on **Developer options → USB debugging** on the phone, plug it in, choose it in the device list and press **Run ▶**.
+
 ```bash
 ./gradlew testDebugUnitTest     # run the 53 JUnit tests
-./gradlew assembleRelease       # → app/build/outputs/apk/release/app-release.apk (R8-optimised, smoothest)
-./gradlew assembleDebug         # → debug APK with LeakCanary (slower, for development)
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease       # app/build/outputs/apk/release/app-release.apk
+./gradlew assembleDebug         # app/build/outputs/apk/debug/app-debug.apk (with LeakCanary)
+./gradlew bundleRelease         # app/build/outputs/bundle/release/app-release.aab (for Play Store)
+adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-### GitHub Actions
-Every push runs `.github/workflows/android.yml`: unit tests, then the debug and release APKs. Download them from the run's **Artifacts** section (`SheShield-apk`).
+### Step 2B: Build with GitHub Actions (no Android Studio needed)
+1. Push any change to `main`, or open the **Actions** tab → **Android CI** → **Run workflow**.
+2. Wait about 5 minutes for the green tick. The workflow runs the unit tests, then builds the debug and release APKs.
+3. Open the finished run, scroll to **Artifacts** and download **SheShield-apk** (a zip).
+4. Extract it. Inside `release/` is `app-release.apk`.
 
-### First-run checklist
+### Step 3: Install on the phone
+1. Copy `app-release.apk` to the phone (USB cable, Google Drive, WhatsApp "Document", or email).
+2. **If an older SheShield is installed, uninstall it first.** The database format changed, and a phone also refuses to update an app signed with a different key.
+3. Tap the APK. When Android asks, allow **Install unknown apps** for the app you opened it from (Files, Chrome, WhatsApp...), then tap **Install**.
+4. If **Play Protect** warns about an unknown app, tap **More details → Install anyway**. This happens with any app not from the Play Store.
+
+### Step 4: Unlock SMS and Accessibility (Android 13+ when installed from a file)
+Android blocks SMS and Accessibility for APKs installed from a file and shows **"App was denied access"** or **"Restricted setting"**. Installs from Android Studio over USB are not blocked, which is why SMS can work there but not from the APK. Unlock it once:
+1. Open SheShield and tap **Allow** on the SMS row in Safety setup, so Android records the block.
+2. Long-press the SheShield icon → **App info** (or Settings → Apps → SheShield SOS).
+3. Tap **⋮** in the top-right corner → **Allow restricted settings** → confirm with your PIN or fingerprint.
+4. Go back to Safety setup and tap **Allow** on SMS again. It now shows the normal permission dialog.
+5. Do the same for **Volume-down x4 with app closed**: **Open** → Accessibility → Installed / Downloaded apps → **SheShield SOS** → On.
+
+Until SMS is unlocked, an SOS opens your SMS app with every contact and the location link filled in, so one tap on Send still alerts everyone.
+
+### Step 5: First-run setup on the phone
 1. On the welcome dialog, enter your name and your first trusted contact, then tap **Save & continue setup**.
-1b. On **Safety setup**, tap each button until every row is green. Guardian mode turns on by itself once the required rows are done.
-2. Add more contacts under **Contacts** if you want (up to 10).
-3. Guardian mode (shake / power-button SOS) is already on. You can switch it off on Home.
-4. Optional: long-press the home screen, open **Widgets → SheShield SOS**, and add the widget.
+2. On **Safety setup**, tap each button until every row is green. Guardian mode switches on by itself as soon as the required rows are done.
+3. **Battery:** allow "Run in background". On **ColorOS / Realme / Oppo, MIUI / Xiaomi, Vivo, OnePlus**, also open **Auto-start** from Safety setup and switch SheShield on, otherwise the phone may kill Guardian mode.
+4. **Location:** choose **Precise**, then "Allow all the time", so tracking resumes after a restart.
+5. Add more contacts under **Contacts** (up to 10). SMS, calls and the live location go to all of them.
+6. Optional: long-press the home screen → **Widgets → SheShield SOS** to add the one-tap SOS widget.
+
+### Step 6: Test it safely
+Do one real test with a friend before you rely on it. See [Testing safely](#testing-safely) below, and don't test with 112.
+
+### Step 7 (optional): Sign with your own key
+The release APK is signed with the debug key so it installs out of the box. For a real release, use your own key:
+1. Android Studio → **Build → Generate Signed App Bundle / APK → Create new...** and save the `.jks` file **outside** the project folder. Back it up: if you lose it you can never update the app.
+2. Create `keystore.properties` in the project root (it is git-ignored, never commit it):
+   ```properties
+   storeFile=../keys/sheshield-release.jks
+   storePassword=YOUR_STORE_PASSWORD
+   keyAlias=sheshield
+   keyPassword=YOUR_KEY_PASSWORD
+   ```
+3. Run `./gradlew assembleRelease` or `bundleRelease`. Gradle uses your key automatically when this file exists.
+
+### Step 8 (optional): Publish on Google Play
+1. Create a [Play Console](https://play.google.com/console) developer account (one-time US$25 fee and identity verification).
+2. **Create app**, fill in the store listing, the privacy policy URL, **Data safety** (location, contacts, audio, photos and video are collected and shared with the user's chosen contacts), and the content rating.
+3. Build an **App Bundle** (`./gradlew bundleRelease`) signed with your key, and enrol in **Play App Signing**.
+4. New personal developer accounts must first run a **closed test with at least 12 testers for 14 days** before production access ([Google's rules](https://support.google.com/googleplay/android-developer/answer/14151465)).
+5. **Restricted permissions:** Play only lets `SEND_SMS` and `CALL_PHONE` through a Permissions Declaration, and an app that isn't the default SMS app is often refused. For Play, plan a variant that opens the SMS app pre-filled (the fallback already in `SmsSender.openComposer`) instead of sending silently. Also declare the accessibility service use and the `specialUse` foreground service.
+6. The app already targets API 36, which meets Play's [target API requirement](https://developer.android.com/google/play/requirements/target-sdk).
 
 ### Testing safely
 - Set **Settings → Emergency number** to a friend's number, or turn off **Auto-call**, while testing. **Don't call 112 for tests.**
