@@ -169,7 +169,7 @@ fun SetupScreen(contactCount: Int, onOpenContacts: () -> Unit, onCriticalReady: 
         Text("Safety setup", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(
             "Android doesn't let any app switch these on by itself. Tap each button, allow it, and come back. " +
-                "Items turn green automatically. Items marked "required" must be done before Guardian mode can be switched on; the rest make SOS faster and more reliable.",
+                "Items turn green automatically. Items marked (required) must be done before Guardian mode can be switched on; the rest make SOS faster and more reliable.",
             style = MaterialTheme.typography.bodyMedium,
         )
         LinearProgressIndicator(progress = { done / items.size.toFloat() }, modifier = Modifier.fillMaxWidth())
