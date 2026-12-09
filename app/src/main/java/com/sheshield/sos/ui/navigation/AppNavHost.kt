@@ -65,7 +65,8 @@ fun AppNavHost(
     val currentRoute = backStack?.destination?.route
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val factory = appViewModelFactory(LocalContext.current.appContainer)
+    val container = LocalContext.current.appContainer
+    val factory = remember(container) { appViewModelFactory(container) }
     val showMessage: (String) -> Unit = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
 
     LaunchedEffect(pendingRoute) {

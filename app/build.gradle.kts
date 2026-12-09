@@ -22,8 +22,10 @@ android {
 
     buildTypes {
         release {
-            // Kept off so the learning project stays easy to debug; turn on R8 for production.
-            isMinifyEnabled = false
+            // R8 shrinks + optimises the code: the release APK starts faster and scrolls
+            // smoother than the debug APK (which also carries LeakCanary).
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Signed with the debug key so the release APK installs out of the box.
             // Replace with your own keystore before publishing to Play Store.

@@ -3,6 +3,7 @@ package com.sheshield.sos.sos
 import android.content.Context
 import android.os.Build
 import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
 import android.util.Log
 import com.sheshield.sos.core.PermissionPolicy
 import com.sheshield.sos.core.hasPermission
@@ -23,8 +24,16 @@ class SmsSender(private val context: Context) {
     @Suppress("DEPRECATION")
     private val smsManager: SmsManager? by lazy {
         runCatching {
+            // Dual-SIM phones: use the SIM chosen for SMS. If the user picked
+            // "ask every time", fall back to the default voice/data SIM.
+            val subId = SubscriptionManager.getDefaultSmsSubscriptionId()
+                .takeIf { it != SubscriptionManager.INVALID_SUBSCRIPTION_ID }
+                ?: SubscriptionManager.getDefaultSubscriptionId()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                context.getSystemService(SmsManager::class.java)
+                val base = context.getSystemService(SmsManager::class.java)
+                if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) base.createForSubscriptionId(subId) else base
+            } else if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                SmsManager.getSmsManagerForSubscriptionId(subId)
             } else {
                 SmsManager.getDefault()
             }

@@ -88,7 +88,7 @@ fun HomeScreen(
     val journey by viewModel.journey.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    LaunchedEffect(Unit) { viewModel.refreshLocation() }
+    LaunchedEffect(Unit) { viewModel.refreshLocation(force = false) }
 
     Column(
         modifier = Modifier

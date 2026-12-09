@@ -75,12 +75,19 @@ class SafetyService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         // Must call startForeground() within ~5-10 s of startForegroundService().
-        goForeground(NotificationHelper.guardian(this, settings.shakeEnabled, settings.powerButtonEnabled))
+        // Never replace the red SOS notification with the guardian one mid-emergency.
+        goForeground(
+            if (isSosActive()) NotificationHelper.sosActive(this, "SOS in progress - sharing live location")
+            else NotificationHelper.guardian(this, settings.shakeEnabled, settings.powerButtonEnabled)
+        )
 
         lifecycleScope.launch(errorHandler) {
             settings = container.settings.current()
             when (intent?.action) {
-                ACTION_START_GUARDIAN -> startGuardian()
+                ACTION_START_GUARDIAN -> {
+                    stopGuardianListeners() // re-arm with the latest trigger settings
+                    startGuardian()
+                }
                 ACTION_TRIGGER_SOS -> {
                     val source = intent.getStringExtra(EXTRA_SOURCE)
                         ?.let { runCatching { TriggerSource.valueOf(it) }.getOrNull() } ?: TriggerSource.BUTTON
@@ -89,7 +96,7 @@ class SafetyService : LifecycleService() {
                 }
                 ACTION_CANCEL_SOS -> cancelSos()
                 ACTION_STOP_SIREN -> siren.stop()
-                ACTION_STOP -> stopEverything()
+                ACTION_STOP -> if (isSosActive()) stopGuardianListeners() else stopEverything()
                 else -> {
                     if (settings.guardianEnabled) startGuardian()
                     else if (!isSosActive()) stopEverything()
@@ -233,6 +240,8 @@ class SafetyService : LifecycleService() {
 
     private fun stopEverything() {
         trackingJob?.cancel()
+        siren.stop()
+        container.audioRecorder.stop()
         stopGuardianListeners()
         releaseWakeLock()
         if (!isSosActive()) SosStateHolder.set(SosState.Idle)

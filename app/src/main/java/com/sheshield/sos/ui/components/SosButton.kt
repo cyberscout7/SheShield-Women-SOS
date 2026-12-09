@@ -19,7 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -59,7 +59,9 @@ fun SosButton(
 
     Box(modifier = modifier.size(size * 1.3f), contentAlignment = Alignment.Center) {
         // Outer pulsing rings drawn on a Canvas
-        Canvas(modifier = Modifier.size(size).scale(pulse)) {
+        // graphicsLayer reads `pulse` in the draw phase only: the animation runs every
+        // frame without recomposing the button (smoother, less CPU).
+        Canvas(modifier = Modifier.size(size).graphicsLayer { scaleX = pulse; scaleY = pulse }) {
             drawCircle(color = SosRed.copy(alpha = 0.15f), radius = this.size.minDimension / 2f * 1.1f)
             drawCircle(color = SosRed.copy(alpha = 0.25f), radius = this.size.minDimension / 2f)
         }

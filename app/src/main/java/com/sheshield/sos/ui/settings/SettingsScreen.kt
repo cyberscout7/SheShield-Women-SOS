@@ -83,7 +83,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         Slider(value = s.shakeSensitivity, onValueChange = { v -> viewModel.update { it.copy(shakeSensitivity = v) } }, valueRange = 1.8f..4.0f)
         SwitchRow("Press power button ${SafetyService.POWER_PRESSES} times", s.powerButtonEnabled) { v -> viewModel.update { it.copy(powerButtonEnabled = v) } }
         SwitchRow("Press volume-down 4 times (app open)", s.volumeKeyEnabled) { v -> viewModel.update { it.copy(volumeKeyEnabled = v) } }
-        Text("Re-toggle Guardian mode on Home after changing triggers.", style = MaterialTheme.typography.bodySmall)
 
         Section("Alert server (optional)")
         SettingField(s.serverUrl, "POST endpoint (blank = off)", keyboardType = KeyboardType.Uri) { v ->

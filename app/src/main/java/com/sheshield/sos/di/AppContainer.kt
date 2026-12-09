@@ -22,7 +22,7 @@ import com.sheshield.sos.sos.SosEngine
  * here can leak a screen (verify with LeakCanary in debug builds).
  */
 class AppContainer(context: Context) {
-    private val app = context.applicationContext
+    val app: Context = context.applicationContext
 
     private val database by lazy { AppDatabase.get(app) }
 

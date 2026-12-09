@@ -126,7 +126,13 @@ class SosViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ Location
 
-    fun refreshLocation() = viewModelScope.launch {
+    private var lastRefreshAt = 0L
+
+    /** @param force false = skip if refreshed in the last minute (tab switches don't restart GPS). */
+    fun refreshLocation(force: Boolean = true) = viewModelScope.launch {
+        val now = System.currentTimeMillis()
+        if (_locating.value || (!force && now - lastRefreshAt < 60_000)) return@launch
+        lastRefreshAt = now
         _locating.value = true
         val point = container.location.currentLocation()
         if (point != null) {

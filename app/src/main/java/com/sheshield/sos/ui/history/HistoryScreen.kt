@@ -45,7 +45,7 @@ import java.util.Date
 
 @Composable
 fun HistoryScreen(viewModel: HistoryViewModel) {
-    val events by viewModel.events.collectAsStateWithLifecycle()
+    val items by viewModel.items.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var playingId by remember { mutableStateOf<Long?>(null) }
     val player = remember { MediaPlayer() }
@@ -53,28 +53,28 @@ fun HistoryScreen(viewModel: HistoryViewModel) {
     // Release the MediaPlayer when this screen leaves composition (avoids a leak LeakCanary would flag).
     DisposableEffect(Unit) { onDispose { player.release() } }
 
-    fun play(event: SosEventEntity) {
-        val path = event.audioPath ?: return
+    fun play(event: SosEventEntity, audio: File) {
         runCatching {
             player.reset()
             if (playingId == event.id) { playingId = null; return }
-            player.setDataSource(path)
+            player.setDataSource(audio.absolutePath)
             player.setOnCompletionListener { playingId = null }
-            player.prepare()
-            player.start()
+            player.setOnPreparedListener { it.start() }
+            player.prepareAsync() // no blocking I/O on the main thread
             playingId = event.id
         }
     }
 
     Column(Modifier.fillMaxSize()) {
-        if (events.isNotEmpty()) {
+        if (items.isNotEmpty()) {
             TextButton(onClick = { viewModel.clear() }, modifier = Modifier.align(Alignment.End)) { Text("Clear history") }
         }
-        if (events.isEmpty()) {
+        if (items.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No SOS alerts yet. Stay safe!") }
         }
         LazyColumn {
-            items(events, key = { it.id }) { e ->
+            items(items, key = { it.event.id }) { item ->
+                val e = item.event
                 ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                     Column(Modifier.padding(12.dp)) {
                         val source = runCatching { TriggerSource.valueOf(e.source).label }.getOrDefault(e.source)
@@ -87,7 +87,7 @@ fun HistoryScreen(viewModel: HistoryViewModel) {
                         )
                         Text(if (e.endedAt == null) "Status: ACTIVE" else "Ended: ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.endedAt))}",
                             style = MaterialTheme.typography.bodySmall)
-                        val evidence = EvidenceShare.files(e.mediaPaths)
+                        val evidence = item.evidence
                         if (evidence.isNotEmpty()) {
                             Text(
                                 "Evidence: ${evidence.count { it.extension == "jpg" }} photo(s), ${evidence.count { it.extension == "mp4" }} video",
@@ -101,7 +101,7 @@ fun HistoryScreen(viewModel: HistoryViewModel) {
                                 }
                             }
                             TextButton(onClick = {
-                                val all = evidence + listOfNotNull(e.audioPath?.let(::File)?.takeIf { it.exists() })
+                                val all = evidence + listOfNotNull(item.audio)
                                 runCatching { context.startActivity(EvidenceShare.shareIntent(context, all, "SOS evidence")) }
                             }) { Icon(Icons.Filled.Share, null); Text(" Send evidence") }
                         }
@@ -112,8 +112,8 @@ fun HistoryScreen(viewModel: HistoryViewModel) {
                                     Icon(Icons.Filled.Place, null); Text("Map")
                                 }
                             }
-                            if (e.audioPath != null && File(e.audioPath).exists()) {
-                                IconButton(onClick = { play(e) }) {
+                            if (item.audio != null) {
+                                IconButton(onClick = { play(e, item.audio) }) {
                                     Icon(if (playingId == e.id) Icons.Filled.Close else Icons.Filled.PlayArrow, "Play recording")
                                 }
                                 Text("Audio evidence", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall)
